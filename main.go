@@ -16,6 +16,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -48,6 +49,8 @@ const probeRespMagic = "PON0"
 // lastPeerProbe is set whenever any packet is received from the peer, so
 // punchLoop can tell "punch forming" apart from "punch silently blocked".
 var lastPeerProbe atomic.Int64
+
+var curPeer atomic.Value // latest known peer endpoint (mirrors the peer atomic in main)
 
 type endpoint struct {
 	ip   string
@@ -94,6 +97,7 @@ func main() {
 	var self, peer, clientAddr atomic.Value
 	if *peerStatic != "" {
 		peer.Store(*peerStatic)
+		curPeer.Store(*peerStatic)
 		addPeer(*peerStatic)
 	}
 
@@ -154,6 +158,7 @@ func main() {
 		}
 		if len(pkt) >= 4 && string(pkt[:4]) == punchMagic {
 			peer.Store(src.String()) // learn the real mapping from the punch itself
+			curPeer.Store(src.String())
 			lastPeerProbe.Store(time.Now().UnixNano())
 			if usingRelay.Load() && *relay != "" && src.String() != *relay {
 				usingRelay.Store(false)
@@ -402,6 +407,7 @@ func rendezvousLoop(self, peer *atomic.Value) {
 					log.Printf("peer endpoint %s", ep)
 				}
 				peer.Store(ep)
+				curPeer.Store(ep)
 				addPeer(ep)
 			}
 		}
@@ -458,9 +464,10 @@ func startMetrics(addr string) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		curEp, _ := curPeer.Load().(string)
 		snap := map[string]any{
 			"nat_type":            natType.Load(),
-			"peer":                "",
+			"peer":                curEp,
 			"using_relay":         usingRelay.Load(),
 			"packets_from_peer":   metricPeerPkts.Load(),
 			"packets_to_peer":     metricToPeer.Load(),
@@ -528,6 +535,7 @@ func peerList() []string {
 	for ep := range peerSet {
 		out = append(out, ep)
 	}
+	sort.Strings(out)
 	return out
 }
 
