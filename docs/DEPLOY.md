@@ -69,7 +69,7 @@ Wants=network-online.target
 
 [Service]
 User=root
-ExecStart=/usr/local/bin/quicssh-punch -port 44433 -role A -topic punch-XXXX -target 10.144.1.1:4433
+ExecStart=/usr/local/bin/quicssh-punch -port 44433 -role A -topic punch-XXXX -target 10.144.1.1:4433 -metrics 127.0.0.1:9090
 Restart=always
 RestartSec=5
 
@@ -90,7 +90,7 @@ sudo systemctl status quicssh-punch
 ```sh
 sudo cp quicssh-punch /usr/local/bin/quicssh-punch
 sudo chmod 755 /usr/local/bin/quicssh-punch
-/usr/local/bin/quicssh-punch -port 44433 -role B -topic punch-XXXX
+/usr/local/bin/quicssh-punch -port 44433 -role B -topic punch-XXXX -metrics 127.0.0.1:9090
 ```
 
 Or as a user service/systemd unit with `-role B` and no `-target`.

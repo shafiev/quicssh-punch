@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 User=n
-ExecStart=/usr/local/bin/quicssh-punch -port 44433 -role B -topic punch-fXXXXX
+ExecStart=/usr/local/bin/quicssh-punch -port 44433 -role B -topic punch-fXXXXX -metrics 127.0.0.1:9090
 Restart=always
 RestartSec=5
 
