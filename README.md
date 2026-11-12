@@ -1,12 +1,12 @@
 # quicssh-punch
-The software to make a udp punch hole to connect to device via QuicSSH  if you don't have a Public IPv4 address
+A tool that punches a UDP hole so you can connect to a device over quicssh when you don't have a public IPv4 address.
 
-Builted on go only on go std libs with any deps and used the free ntfy.sh
+Written in Go using only the standard library, with no dependencies, and it uses the free ntfy.sh service for rendezvous.
 
-Example : 
+Example:
 /usr/local/bin/quicssh-punch -port 44433 -role B -topic punch-fXXXXXXXXXXXXXXXXXX
 
-The .ssh/config
+The `.ssh/config` file:
 ```
 Host openwrt-punch
 	HostName 10.144.1.1
@@ -18,7 +18,7 @@ Host openwrt-punch
 	ProxyCommand /usr/local/bin/quicssh client --addr 127.0.0.1:44433
 ```
 
-and then connect to it via a standart ssh 
+Then connect to it over standard SSH:
 ```
 ssh openwrt-punch
 ```

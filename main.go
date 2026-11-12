@@ -32,7 +32,7 @@ var (
 	target      = flag.String("target", "", "local host:port to relay to (server mode); empty = client mode")
 	topic       = flag.String("topic", "", "rendezvous topic on ntfy.sh")
 	role        = flag.String("role", "", "role name, e.g. A or B")
-	peerStatic  = flag.String("peer", "", "static peer ip:port (skips rendezvous, for testing)")
+	peerStatic  = flag.String("peer", "", "static peer IP:port (skips rendezvous, for testing)")
 	stunServer  = flag.String("stun", "stun.l.google.com:19302", "primary STUN server")
 	stunServer2 = flag.String("stun2", "stun1.l.google.com:19302", "secondary STUN server for NAT-type detection")
 	relay       = flag.String("relay", "", "relay address used when direct punch stalls")

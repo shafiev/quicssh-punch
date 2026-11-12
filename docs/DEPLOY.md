@@ -1,6 +1,6 @@
 # Deployment Guide (quicssh-punch)
 
-This guide covers deploying `quicssh-punch` on Linux, OpenWrt, and Docker.
+This guide covers deploying `quicssh-punch` on Linux, OpenWrt, Docker, macOS, and Windows.
 `quicssh-punch` is a UDP hole puncher/relay used with `quicssh`.
 
 ## 1. Prerequisites
@@ -93,7 +93,7 @@ sudo chmod 755 /usr/local/bin/quicssh-punch
 /usr/local/bin/quicssh-punch -port 44433 -role B -topic punch-XXXX -metrics 127.0.0.1:9090
 ```
 
-Or as a user service/systemd unit with `-role B` and no `-target`.
+Or as a systemd user unit with `-role B` and no `-target`.
 
 ### SSH config example
 
@@ -167,7 +167,7 @@ uci commit quicssh-punch
 /etc/init.d/quicssh-punch start
 ```
 
-For client side, leave `target` empty and set `role 'B'`.
+For the client side, leave `target` empty and set `role` to `'B'`.
 
 ## 5. Docker deployment
 
@@ -307,7 +307,7 @@ Alternative without NSSM: run it in a terminal/PowerShell session, or use Window
 
 ## 7. Verification
 
-Check service(linux):
+Check the service (Linux):
 
 ```sh
 systemctl status quicssh-punch
@@ -393,13 +393,13 @@ uci show quicssh-punch
 ## 9. Troubleshooting
 
 - **No connection after 2 minutes**: NAT may be symmetric; use `-relay` or direct public IP.
-- **429 rate limited**: ntfy.sh rate limit; reduce traffic, keep heartbeat long, avoid restarting too often.
+- **429 rate limited**: ntfy.sh rate limit; reduce traffic, keep the heartbeat interval long, avoid restarting too often.
 - **Permission denied on binary**: ensure executable bit (`chmod 755`).
 - **Text file busy**: stop service before replacing binary.
 - **Wrong architecture**: verify with `uname -m` and rebuild for correct `GOARCH`.
 - **Topic leaked**: use `-secret` and a new topic.
 
-## 9. Upgrade
+## 10. Upgrade
 
 1. Build new binary.
 2. Stop service.
