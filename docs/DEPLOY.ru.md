@@ -1,15 +1,15 @@
 # Руководство по развертыванию (quicssh-punch)
 
-Этот документ описывает развертывание софта `quicssh-punch` на Linux, OpenWrt и Docker.
+Этот документ описывает развертывание `quicssh-punch` на Linux, OpenWrt, macOS и Windows, а также в Docker.
 `quicssh-punch` — UDP hole puncher/relay для работы с `quicssh`.
 
 ## 1. Предварительные требования
 
-- Общий rendezvous-топик для обеих сторон (например `punch-<random>`).(чтобы знать какой порт udp открыт на стороне провайдера)
-- Одна сторона в **server mode** (`-target` указывает на локальный `quicssh` сервер).
-- Другая сторона в **client mode** (без `-target`).
-- Одинаковый UDP-порт на обеих сторонах (например `44433`).
-- Разрешенный исходящий UDP к STUN и ntfy.sh.
+- Общий rendezvous-топик для обеих сторон (например, `punch-<random>`) — чтобы знать, какой UDP-порт открыт на стороне провайдера.
+- Одна сторона — в **server mode** (`-target` указывает на локальный `quicssh`-сервер).
+- Другая сторона — в **client mode** (без `-target`).
+- Одинаковый UDP-порт на обеих сторонах (например, `44433`).
+- Разрешенный исходящий UDP-трафик к STUN и ntfy.sh.
 
 Пример топика:
 
@@ -28,14 +28,14 @@ cd quicssh-punch
 go build -o quicssh-punch .
 ```
 
-### Кросс-сборка для OpenWrt (пример aarch64)
+### Кросс-сборка для OpenWrt (пример для aarch64)
 
 ```sh
 GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
   go build -trimpath -ldflags "-s -w" -o quicssh-punch-linux-arm64 .
 ```
 
-Другие частые цели:
+Другие распространенные цели сборки:
 
 ```sh
 # OpenWrt x86_64
@@ -50,7 +50,7 @@ GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o quicssh-punch-macos-arm64 .
 
 ## 3. Развертывание на Linux (systemd)
 
-### Серверная сторона (роутер/хост с quicssh сервером)
+### Серверная сторона (роутер/хост с `quicssh`-сервером)
 
 Установка бинарника:
 
@@ -93,9 +93,9 @@ sudo chmod 755 /usr/local/bin/quicssh-punch
 /usr/local/bin/quicssh-punch -port 44433 -role B -topic punch-XXXX -metrics 127.0.0.1:9090
 ```
 
-Или как systemd/user-сервис с `-role B` без `-target`.
+Или как пользовательский юнит systemd с `-role B` без `-target`.
 
-### Пример SSH config
+### Пример конфигурации SSH
 
 ```sshconfig
 Host openwrt-punch
@@ -125,7 +125,7 @@ ssh openwrt-punch
 scp quicssh-punch-linux-arm64 root@ROUTER:/tmp/quicssh-punch.new
 ```
 
-Если `scp`/`sftp` недоступны, используйте SSH stdin:
+Если `scp`/`sftp` недоступны, передайте файл через stdin SSH:
 
 ```sh
 ssh root@ROUTER 'cat > /tmp/quicssh-punch.new' < quicssh-punch-linux-arm64
@@ -146,7 +146,7 @@ chmod 755 /usr/bin/quicssh-punch
 
 ### Вариант B: пакет OpenWrt
 
-Используйте `packaging/openwrt/` в buildroot или package feed.
+Используйте `packaging/openwrt/` в buildroot или в package feed.
 
 ```sh
 ./scripts/feeds update -a
@@ -155,7 +155,7 @@ make menuconfig   # Network -> quicssh-punch
 make package/quicssh-punch/compile V=s
 ```
 
-Установите полученный `.ipk`, затем настройте:
+Установите полученный пакет `.ipk`, затем настройте:
 
 ```sh
 uci set quicssh-punch.main.enabled='1'
@@ -167,7 +167,7 @@ uci commit quicssh-punch
 /etc/init.d/quicssh-punch start
 ```
 
-Для клиентской стороны оставьте `target` пустым и установите `role 'B'`.
+Для клиентской стороны оставьте `target` пустым и установите `role` в `'B'`.
 
 ## 5. Развертывание в Docker
 
@@ -194,10 +194,10 @@ docker run -d --network host ghcr.io/shafiev/quicssh-punch:latest \
 - `-topic`: rendezvous-топик ntfy.sh.
 - `-target`: локальный `host:port` для релея (server mode).
 - `-peer`: статический адрес пира (тестирование, без rendezvous).
-- `-stun` / `-stun2`: STUN-серверы для обнаружения endpoint и определения NAT.
-- `-relay`: резервный relay-адрес при зависании прямого punch.
+- `-stun` / `-stun2`: STUN-серверы для обнаружения endpoint и определения типа NAT.
+- `-relay`: резервный relay-адрес на случай, если прямой punch зависнет.
 - `-secret`: общий секрет для авторизации rendezvous и обфускации punch.
-- `-metrics`: HTTP-адрес для health/metrics JSON.
+- `-metrics`: HTTP-адрес для health/metrics в формате JSON.
 
 Пример с секретом и метриками:
 
@@ -255,7 +255,7 @@ sudo chmod 755 /usr/local/bin/quicssh-punch
 </plist>
 ```
 
-Права и загрузка:
+Права доступа и загрузка:
 
 ```sh
 sudo chown root:wheel /Library/LaunchDaemons/com.shafiev.quicssh-punch.plist
@@ -264,7 +264,7 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/com.shafiev.quicssh-punch
 sudo launchctl kickstart -k system/com.shafiev.quicssh-punch
 ```
 
-Для серверной стороны используйте те же шаги, но с `-role A -target 10.144.1.1:4433`.
+Для серверной стороны выполните те же шаги, но с `-role A -target 10.144.1.1:4433`.
 
 ## 6b. Развертывание на Windows
 
@@ -303,17 +303,17 @@ nssm set quicssh-punch AppParameters "-port 44433 -role A -topic punch-XXXX -tar
 nssm restart quicssh-punch
 ```
 
-Альтернатива без NSSM: запуск в терминале/PowerShell или Windows Task Scheduler при загрузке. `sc.exe create` не рекомендуется, так как бинарник не является нативным Windows-сервисом.
+Альтернатива без NSSM — запуск в терминале/PowerShell или через Windows Task Scheduler при загрузке. `sc.exe create` не рекомендуется, так как бинарник не является нативным сервисом Windows.
 
 ## 7. Проверка
 
-Проверка сервиса  для linux:
+Проверка сервиса (Linux):
 
 ```sh
 systemctl status quicssh-punch
 ```
 
-Проверка OpenWrt:
+Проверка на OpenWrt:
 
 ```sh
 /etc/init.d/quicssh-punch status
@@ -342,21 +342,21 @@ systemctl status quicssh-punch          # Linux
 /etc/init.d/quicssh-punch status       # OpenWrt
 ```
 
-2. Прочитайте логи:
+2. Просмотрите логи:
 
 ```sh
 journalctl -u quicssh-punch -f          # Linux
 logread -f | grep quicssh-punch         # OpenWrt
 ```
 
-3. Проверьте слушающий UDP-порт:
+3. Проверьте, прослушивается ли UDP-порт:
 
 ```sh
 ss -lun | grep 44433
 netstat -lun | grep 44433
 ```
 
-4. Проверьте обнаружение endpoint через STUN (в логах должно быть `public endpoint ...`).
+4. Проверьте, что endpoint определяется через STUN (в логах должна быть строка `public endpoint ...`).
 
 5. Проверьте rendezvous-трафик:
 
@@ -370,7 +370,7 @@ curl -s "https://ntfy.sh/<topic>/raw?poll=1&since=10m"
 tcpdump -ni any udp port 44433
 ```
 
-7. Проверьте SSH с подробным выводом:
+7. Проверьте SSH в подробном режиме:
 
 ```sh
 ssh -vvv openwrt-punch 'echo ok'
@@ -390,14 +390,14 @@ uci show quicssh-punch
 
 ## 9. Устранение неполадок
 
-- **Нет соединения через 2 минуты**: NAT может быть симметричным; используйте `-relay` или публичный IP.
-- **429 rate limited**: лимит ntfy.sh; уменьшите трафик, держите heartbeat длинным, не перезапускайте слишком часто.
-- **Permission denied на бинарнике**: проверьте бит исполнения (`chmod 755`).
+- **Соединение не устанавливается в течение 2 минут**: NAT может быть симметричным; используйте `-relay` или публичный IP-адрес.
+- **429 rate limited**: сработал лимит ntfy.sh; уменьшите трафик, увеличьте интервал heartbeat, не перезапускайте слишком часто.
+- **Permission denied при запуске бинарника**: проверьте права на исполнение (`chmod 755`).
 - **Text file busy**: остановите сервис перед заменой бинарника.
-- **Неверная архитектура**: проверьте `uname -m` и пересоберите с нужным `GOARCH`.
+- **Неверная архитектура**: проверьте `uname -m` и пересоберите под нужный `GOARCH`.
 - **Топик утек**: используйте `-secret` и новый топик.
 
-## 9. Обновление
+## 10. Обновление
 
 1. Соберите новый бинарник.
 2. Остановите сервис.
