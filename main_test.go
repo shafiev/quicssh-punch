@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"net"
+	"strings"
 	"testing"
 	"time"
 )
@@ -144,5 +145,410 @@ func TestPeerSilenceAndPunchWarn(t *testing.T) {
 	}
 	if punchShouldWarn(silent, now.Add(-1*time.Minute), now) {
 		t.Fatal("should respect 5min re-warn cadence")
+	}
+}
+
+func TestAddPeerKeepsSilenceClock(t *testing.T) {
+	const ep = "198.51.100.77:44433"
+	removePeer(ep)
+	defer removePeer(ep)
+
+	addPeer(ep)
+	peerSetMu.Lock()
+	first := peerLastSeen[ep]
+	peerSetMu.Unlock()
+	if first == 0 {
+		t.Fatal("new peer has no silence timestamp")
+	}
+
+	time.Sleep(20 * time.Millisecond)
+	addPeer(ep) // rendezvous repeats the same line every poll
+	peerSetMu.Lock()
+	again := peerLastSeen[ep]
+	peerSetMu.Unlock()
+	if again != first {
+		t.Fatal("re-learning a known peer reset its silence clock")
+	}
+
+	touchPeer(ep) // an actual packet does count
+	peerSetMu.Lock()
+	afterPacket := peerLastPkt[ep]
+	peerRTT[ep] = 4242
+	peerSetMu.Unlock()
+	if afterPacket == 0 {
+		t.Fatal("packet did not update last-packet time")
+	}
+
+	countPeerPkt(peerRx, ep)
+	countPeerPkt(peerTx, ep)
+	countPeerPkt(peerRx, "198.51.100.99:1") // unknown peers are not counted
+	peerSetMu.Lock()
+	rx, tx := peerRx[ep], peerTx[ep]
+	unknown := peerRx["198.51.100.99:1"]
+	peerSetMu.Unlock()
+	if rx != 1 || tx != 1 || unknown != 0 {
+		t.Fatalf("per-peer counters = %d/%d, unknown = %d", rx, tx, unknown)
+	}
+
+	removePeer(ep)
+	peerSetMu.Lock()
+	_, hasRTT := peerRTT[ep]
+	peerSetMu.Unlock()
+	if hasRTT {
+		t.Fatal("removePeer left per-peer RTT behind")
+	}
+}
+
+func TestTUIPeerRowsOnePerRole(t *testing.T) {
+	a, c := "198.51.100.21:44433", "198.51.100.22:44433"
+	for _, ep := range []string{a, c} {
+		removePeer(ep)
+		defer removePeer(ep)
+		addPeer(ep)
+	}
+	peerTableMu.Lock()
+	peerTable["TUI-A"], peerTable["TUI-C"] = a, c
+	peerTableMu.Unlock()
+	defer func() {
+		peerTableMu.Lock()
+		delete(peerTable, "TUI-A")
+		delete(peerTable, "TUI-C")
+		peerTableMu.Unlock()
+	}()
+
+	var named []tuiPeer
+	for _, row := range tuiPeerRows() {
+		if row.endpoint == a || row.endpoint == c {
+			named = append(named, row)
+		}
+	}
+	if len(named) != 2 || named[0].name != "TUI-A" || named[1].name != "TUI-C" {
+		t.Fatalf("device rows = %+v", named)
+	}
+}
+
+func TestPeersJSON(t *testing.T) {
+	const ep = "198.51.100.41:44433"
+	removePeer(ep)
+	defer removePeer(ep)
+	addPeer(ep)
+	peerTableMu.Lock()
+	peerTable["JSON-A"] = ep
+	peerTableMu.Unlock()
+	defer func() {
+		peerTableMu.Lock()
+		delete(peerTable, "JSON-A")
+		peerTableMu.Unlock()
+	}()
+	peerSetMu.Lock()
+	peerRTT[ep], peerRx[ep], peerTx[ep] = 1500, 3, 4
+	peerLastPkt[ep] = time.Now().UnixNano()
+	peerSetMu.Unlock()
+
+	found := false
+	for _, row := range peersJSON() {
+		if row.Endpoint != ep {
+			continue
+		}
+		found = true
+		if row.Name != "JSON-A" || row.State != "connected" || row.RTTus != 1500 || row.Rx != 3 || row.Tx != 4 || row.LastPacketMs < 0 {
+			t.Fatalf("peer row = %+v", row)
+		}
+	}
+	if !found {
+		t.Fatal("peer missing from /peers JSON")
+	}
+
+	oldRelay := *relay
+	*relay = ep
+	defer func() { *relay = oldRelay }()
+	for _, row := range peersJSON() {
+		if row.Endpoint == ep {
+			t.Fatal("relay endpoint listed as a device")
+		}
+	}
+}
+
+func TestPeerEndpointChangeReplacesDevice(t *testing.T) {
+	const moved1, moved2, shared2 = "198.51.100.61:44433", "198.51.100.62:44433", "198.51.100.63:44433"
+	for _, ep := range []string{moved1, moved2, shared2} {
+		removePeer(ep)
+		defer removePeer(ep)
+	}
+	defer func() {
+		peerTableMu.Lock()
+		delete(peerTable, "MOVER")
+		delete(peerTable, "SHARED")
+		peerTableMu.Unlock()
+	}()
+
+	updatePeerTable("MOVER "+moved1+"\nSHARED "+moved1, "B", "")
+	updatePeerTable("MOVER "+moved2+"\nSHARED "+moved1, "B", "")
+
+	// MOVER changed IP but SHARED still uses the old endpoint: keep it.
+	if !hasPeer(moved1) || !hasPeer(moved2) {
+		t.Fatal("shared old endpoint was pruned")
+	}
+	if n := namedCount(peersJSON(), "MOVER"); n != 1 {
+		t.Fatalf("MOVER rows = %d", n)
+	}
+
+	updatePeerTable("MOVER "+moved2+"\nSHARED "+shared2, "B", "")
+
+	if hasPeer(moved1) {
+		t.Fatal("superseded endpoint still in peer set")
+	}
+	if !hasPeer(moved2) || !hasPeer(shared2) {
+		t.Fatal("current endpoints missing")
+	}
+	rows := peersJSON()
+	if namedCount(rows, "MOVER") != 1 || namedCount(rows, "SHARED") != 1 {
+		t.Fatalf("device rows = %+v", rows)
+	}
+	for _, row := range rows {
+		if row.Name != "" && row.Endpoint == moved1 && row.Name != "SHARED" {
+			t.Fatalf("old endpoint still visible: %+v", row)
+		}
+	}
+}
+
+func hasPeer(ep string) bool {
+	for _, p := range peerList() {
+		if p == ep {
+			return true
+		}
+	}
+	return false
+}
+
+func namedCount(rows []peerJSON, name string) int {
+	n := 0
+	for _, row := range rows {
+		if row.Name == name {
+			n++
+		}
+	}
+	return n
+}
+
+func TestParseRVFeed(t *testing.T) {
+	feed := []byte(`{"event":"open","time":1794750000}
+{"event":"message","time":1794750100,"message":"A 203.0.113.10:1111"}
+{"event":"message","time":1794750300,"message":"A 203.0.113.10:1111"}
+{"event":"message","time":1794750200,"message":"C 203.0.113.20:2222"}
+{"event":"keepalive"}`)
+	body, announces := parseRVFeed(feed)
+	want := "A 203.0.113.10:1111\nA 203.0.113.10:1111\nC 203.0.113.20:2222\n"
+	if body != want {
+		t.Fatalf("body = %q", body)
+	}
+	if got := announces["A"]["203.0.113.10:1111"]; got != 1794750300*int64(time.Second) {
+		t.Fatalf("A announce = %d", got)
+	}
+	if got := announces["C"]["203.0.113.20:2222"]; got != 1794750200*int64(time.Second) {
+		t.Fatalf("C announce = %d", got)
+	}
+	if _, ok := announces[""]; ok {
+		t.Fatal("non-message event recorded")
+	}
+}
+
+func TestRoleConflicts(t *testing.T) {
+	const role = "DUP"
+	ep1, ep2 := "198.51.100.101:44433", "198.51.100.102:44433"
+	peerSetMu.Lock()
+	peerSeen[role] = map[string]int64{ep1: time.Now().UnixNano(), ep2: time.Now().UnixNano()}
+	peerSetMu.Unlock()
+	defer func() {
+		peerSetMu.Lock()
+		delete(peerSeen, role)
+		peerSetMu.Unlock()
+	}()
+
+	if got := roleConflicts()[role]; len(got) != 2 {
+		t.Fatalf("conflict endpoints = %v", got)
+	}
+
+	peerSetMu.Lock()
+	peerSeen[role][ep2] = time.Now().Add(-roleConflictWindow - time.Minute).UnixNano()
+	peerSetMu.Unlock()
+	if got := roleConflicts()[role]; len(got) != 0 {
+		t.Fatalf("stale endpoint still conflicts: %v", got)
+	}
+}
+
+func TestPeerLiveness(t *testing.T) {
+	const role, ep = "LIVE", "198.51.100.71:44433"
+	removePeer(ep)
+	defer removePeer(ep)
+	addPeer(ep)
+	peerTableMu.Lock()
+	peerTable[role] = ep
+	peerTableMu.Unlock()
+	defer func() {
+		peerTableMu.Lock()
+		delete(peerTable, role)
+		peerTableMu.Unlock()
+	}()
+	peerSetMu.Lock()
+	peerAnnounce[role] = time.Now().UnixNano()
+	peerSetMu.Unlock()
+
+	if !peerOnline(role, ep) {
+		t.Fatal("fresh announce not online")
+	}
+	if state, _ := peerState(role, ep); state != "online" {
+		t.Fatalf("state = %s", state)
+	}
+	if got := lastSeenText(role, ep); got == "never" {
+		t.Fatal("announce not shown as last seen")
+	}
+
+	peerSetMu.Lock()
+	peerAnnounce[role] = time.Now().Add(-peerAliveWindow - time.Minute).UnixNano()
+	peerSetMu.Unlock()
+	if peerOnline(role, ep) {
+		t.Fatal("stale announce reported online")
+	}
+	if state, _ := peerState(role, ep); state != "waiting" {
+		t.Fatalf("stale state = %s", state)
+	}
+
+	peerSetMu.Lock()
+	peerLastPkt[ep] = time.Now().UnixNano()
+	peerSetMu.Unlock()
+	if !peerOnline(role, ep) {
+		t.Fatal("recent packet not online")
+	}
+	if state, _ := peerState(role, ep); state != "connected" {
+		t.Fatalf("packet state = %s", state)
+	}
+
+	removePeer(ep)
+	peerSetMu.Lock()
+	_, hasAnnounce := peerAnnounce[role]
+	peerSetMu.Unlock()
+	if hasAnnounce {
+		t.Fatal("removePeer left announce time behind")
+	}
+}
+
+func TestPruneStalePeers(t *testing.T) {
+	const staleRole, freshRole = "STALE", "FRESH"
+	staleEP, freshEP := "198.51.100.81:44433", "198.51.100.82:44433"
+	for _, ep := range []string{staleEP, freshEP} {
+		removePeer(ep)
+		defer removePeer(ep)
+		addPeer(ep)
+	}
+	peerTableMu.Lock()
+	peerTable[staleRole], peerTable[freshRole] = staleEP, freshEP
+	peerTableMu.Unlock()
+	defer func() {
+		peerTableMu.Lock()
+		delete(peerTable, staleRole)
+		delete(peerTable, freshRole)
+		peerTableMu.Unlock()
+	}()
+	peerSetMu.Lock()
+	peerAnnounce[staleRole] = time.Now().Add(-peerExpire - time.Minute).UnixNano()
+	peerAnnounce[freshRole] = time.Now().UnixNano()
+	peerSetMu.Unlock()
+
+	pruneStalePeers()
+
+	if hasPeer(staleEP) {
+		t.Fatal("stale endpoint still listed")
+	}
+	if !hasPeer(freshEP) {
+		t.Fatal("fresh endpoint was pruned")
+	}
+	peerSetMu.Lock()
+	_, hasStale := peerAnnounce[staleRole]
+	_, hasFresh := peerAnnounce[freshRole]
+	peerSetMu.Unlock()
+	if hasStale || !hasFresh {
+		t.Fatalf("announce times: stale=%v fresh=%v", hasStale, hasFresh)
+	}
+}
+
+func TestTUIPeerRowsDropsOwnEndpoint(t *testing.T) {
+	const selfEP, otherEP = "198.51.100.91:44433", "198.51.100.92:44433"
+	old, _ := selfEp.Load().(string)
+	selfEp.Store(selfEP)
+	defer selfEp.Store(old)
+	for _, ep := range []string{selfEP, otherEP} {
+		removePeer(ep)
+		defer removePeer(ep)
+		addPeer(ep)
+	}
+	peerTableMu.Lock()
+	peerTable["OWN"] = selfEP
+	peerTable["OTHER"] = otherEP
+	peerTableMu.Unlock()
+	defer func() {
+		peerTableMu.Lock()
+		delete(peerTable, "OWN")
+		delete(peerTable, "OTHER")
+		peerTableMu.Unlock()
+	}()
+
+	foundOther := false
+	for _, row := range tuiPeerRows() {
+		if row.endpoint == selfEP {
+			t.Fatalf("own endpoint listed as peer: %+v", row)
+		}
+		if row.endpoint == otherEP {
+			foundOther = true
+		}
+	}
+	if !foundOther {
+		t.Fatal("real peer was dropped")
+	}
+}
+
+func TestRoleOwner(t *testing.T) {
+	seen := map[string]map[string]int64{
+		"B": {
+			"198.51.100.1:1": 100,
+			"198.51.100.2:2": 300,
+			"198.51.100.3:3": 200,
+		},
+	}
+	if ep, at := roleOwner(seen, "B"); ep != "198.51.100.2:2" || at != 300 {
+		t.Fatalf("owner = %s@%d", ep, at)
+	}
+	if ep, at := roleOwner(seen, "C"); ep != "" || at != 0 {
+		t.Fatalf("unknown role owner = %s@%d", ep, at)
+	}
+}
+
+func TestPickRole(t *testing.T) {
+	now := time.Now()
+	const self, other = "198.51.100.200:44433", "198.51.100.201:44433"
+	seen := map[string]map[string]int64{"B": {other: now.UnixNano()}}
+
+	role, conflict := pickRole("B", self, seen, now)
+	if role == "B" || conflict != other || !strings.HasPrefix(role, "B-") {
+		t.Fatalf("pickRole = %q conflict %q", role, conflict)
+	}
+	if len(role) > 24 {
+		t.Fatalf("generated role too long: %q", role)
+	}
+	if again, _ := pickRole("B", self, seen, now); again != role {
+		t.Fatalf("not deterministic: %q then %q", role, again)
+	}
+
+	seen[role] = map[string]int64{other: now.UnixNano()}
+	if next, _ := pickRole("B", self, seen, now); next == role || next == "B" {
+		t.Fatalf("taken candidate reused: %q", next)
+	}
+
+	if free, c := pickRole("B", self, map[string]map[string]int64{}, now); free != "B" || c != "" {
+		t.Fatalf("free role changed: %q %q", free, c)
+	}
+	ours := map[string]map[string]int64{"B": {self: now.UnixNano()}}
+	if own, c := pickRole("B", self, ours, now); own != "B" || c != "" {
+		t.Fatalf("own role changed: %q %q", own, c)
 	}
 }

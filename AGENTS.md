@@ -1,0 +1,42 @@
+# AGENTS.md
+
+## Commands
+
+- Build: `go build -o quicssh-punch .`
+- Vet: `go vet ./...`
+- Test: `go test ./...` — pure unit tests, no network/fixtures needed; single test: `go test -run TestParseSTUN .`
+
+## Layout
+
+- Single flat Go package: all code in `main.go`, tests in `main_test.go`. No subpackages.
+- Module `quicssh-punch` (go.mod, go 1.21). Zero external dependencies — stdlib only.
+
+## Running
+
+- `-port` and `-role` are required (fatal otherwise).
+- `-role A` = server mode (needs `-target <host:port>`); `-role B` = client mode (no `-target`).
+- Flags: `-topic` (ntfy.sh rendezvous), `-peer` (static peer, skips rendezvous, testing),
+  `-stun`/`-stun2`, `-relay`, `-secret`, `-metrics` (HTTP JSON at `/metrics`),
+  `-tui` (interactive dashboard; q quit, p pause, r relay, a/d peers).
+
+## Gotchas
+
+- One UDP socket per side carries both the STUN/punch and the QUIC relay traffic — the punched
+  NAT mapping is the one QUIC uses. Don't split the socket.
+- `punchMagic` is `PUN0`, or the first 4 bytes of SHA-256 of `-secret`. Always pass `-secret` to
+  derive it (rendezvous auth + punch obfuscation).
+- Direct punch falls back to `-relay` after ~2 min of peer silence; warn at >2 min silence.
+- ntfy.sh free tier rate limits (250 msgs/day/IP) — rendezvous polls every 10 s, backs off on 429.
+
+## CI / release
+
+- `.github/workflows/go.yml`: `vet -> test -> build` (OpenWrt arches + desktop matrix), release and
+  container images only on `v*` tags.
+- OpenWrt packaging lives in `packaging/openwrt/`; cross-build with
+  `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o quicssh-punch-linux-arm64 .`
+- Docker needs `--network host` on Linux (uses host NAT mapping).
+
+## References
+
+- `README.md` — usage/flags and `.ssh/config` ProxyCommand setup.
+- `docs/DEPLOY.md` — deployment (systemd/OpenWrt/Docker/macOS/Windows).

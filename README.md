@@ -23,6 +23,20 @@ Then connect to it over standard SSH:
 ssh openwrt-punch
 ```
 
+## TUI
+
+Add `-tui` to any run for a live terminal dashboard: peers with their names and
+UDP endpoints, own public endpoint, NAT type, relay/rendezvous state and recent log.
+
+Keys: `q` quit, `p` pause/resume punching, `r` toggle relay, `a` add a peer,
+`d` remove a peer. Unix terminals take single keys; on Windows keys are
+line-buffered, so press Enter after a command.
+
+Each device row shows its role name, UDP endpoint, state, RTT, per-device
+RX/TX and last seen. `connected` means real packets are flowing; `online` means
+the peer still announces itself on the rendezvous but no packet path is up yet;
+`silent`/`waiting` are stale. The header counts devices and how many are online.
+
 ## Container image
 
 Published to GitHub Packages as `ghcr.io/shafiev/quicssh-punch` (linux/amd64, linux/arm64):

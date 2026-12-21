@@ -198,6 +198,9 @@ docker run -d --network host ghcr.io/shafiev/quicssh-punch:latest \
 - `-relay`: fallback relay address when direct punch stalls.
 - `-secret`: shared secret for rendezvous auth and punch obfuscation.
 - `-metrics`: HTTP listen address for health/metrics JSON.
+- `-allow-duplicate-role`: keep the configured role even when another endpoint
+  most recently announced it. Without it, a taken role is replaced by a
+  readable generated one, e.g. `B-fox`, and the conflict is logged.
 
 Example with secret and metrics:
 
@@ -331,6 +334,26 @@ Metrics (if enabled):
 ```sh
 curl http://127.0.0.1:9090/metrics
 ```
+
+Device roster (same rows as `-tui`, including offline/silent peers):
+
+```sh
+curl -s http://127.0.0.1:9090/peers
+```
+
+`rtt_us` is 0 until a probe reply arrives, `last_packet_ms` is `-1` when no
+packet has been received yet, and the relay endpoint is not listed as a device.
+`announced_ms` is the age of the peer's latest rendezvous announcement (`-1` if
+never seen), and `online` is true when that announcement is younger than 3 h or
+packets arrived in the last 2 min. `state` is `connected`, `online`, `silent`
+or `waiting`. Each role appears once; when a device's public endpoint changes,
+its row is replaced and the old endpoint is dropped. Roles that have not
+announced for 12 h are forgotten, so a network change does not leave old
+endpoints listed. `/metrics` also reports the effective `role`, the
+`configured_role` from the flag, and `public`; `role_conflicts` lists any role
+announced from more than one endpoint within 70 min (two devices sharing a
+role); it is also logged and shown in the TUI. If the configured role is taken,
+the process publishes under a generated name such as `B-fox`.
 
 ## 8. Debugging steps
 

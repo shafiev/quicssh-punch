@@ -73,7 +73,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: openwrt-packages
-          path: /tmp/openwrt-sdk/sdk/bin/packages/**/*.apk
+          path: /tmp/openwrt-sdk/sdk/bin/packages/**/*.ipk
           if-no-files-found: error
 
       - name: Attach packages to GitHub release
@@ -90,5 +90,5 @@ jobs:
           done
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
-          find /tmp/openwrt-sdk/sdk/bin/packages -type f -name '*.apk' -print0 | xargs -0 \
+          find /tmp/openwrt-sdk/sdk/bin/packages -type f -name '*.ipk' -print0 | xargs -0 \
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber

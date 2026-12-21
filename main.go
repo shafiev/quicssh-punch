@@ -38,6 +38,8 @@ var (
 	relay       = flag.String("relay", "", "relay address used when direct punch stalls")
 	secret      = flag.String("secret", "", "shared secret for rendezvous auth and punch obfuscation")
 	metricsAddr = flag.String("metrics", "", "HTTP listen address for health/metrics (empty disables)")
+	tuiMode     = flag.Bool("tui", false, "full-screen terminal dashboard for control and status")
+	allowDup    = flag.Bool("allow-duplicate-role", false, "start even if another endpoint last announced this -role")
 )
 
 // punchMagic is derived from secret when set, otherwise the legacy value.
@@ -50,7 +52,14 @@ const probeRespMagic = "PON0"
 // punchLoop can tell "punch forming" apart from "punch silently blocked".
 var lastPeerProbe atomic.Int64
 
-var curPeer atomic.Value // latest known peer endpoint (mirrors the peer atomic in main)
+var curPeer atomic.Value       // latest known peer endpoint (mirrors peerEp)
+var effectiveRole atomic.Value // role actually used, after duplicate-role renaming
+
+var (
+	selfEp     atomic.Value // our public endpoint as ip:port
+	peerEp     atomic.Value // latest known peer endpoint
+	clientAddr atomic.Value // address of the local quicssh side
+)
 
 type endpoint struct {
 	ip   string
@@ -63,7 +72,6 @@ func (e endpoint) String() string { return fmt.Sprintf("%s:%d", e.ip, e.port) }
 var (
 	natType        atomic.Value
 	usingRelay     atomic.Bool
-	pendingProbe   atomic.Int64
 	peerTableMu    sync.Mutex
 	peerTable      = map[string]string{}
 	peerSetMu      sync.Mutex
@@ -71,6 +79,15 @@ var (
 	peerLastSeen   = map[string]int64{}
 	peerLastWarnMu sync.Mutex
 	peerLastWarn   = map[string]time.Time{}
+	peerLastPkt    = map[string]int64{}            // last packet actually received per endpoint
+	peerProbeAt    = map[string]int64{}            // outstanding probe timestamp per endpoint
+	peerRTT        = map[string]int64{}            // last measured RTT per endpoint, microseconds
+	peerRx         = map[string]int64{}            // data packets received per endpoint
+	peerTx         = map[string]int64{}            // data packets sent per endpoint
+	peerAnnounce   = map[string]int64{}            // last rendezvous publish per role
+	peerSeen       = map[string]map[string]int64{} // recent endpoints per role: role -> endpoint -> time
+	punchPaused    atomic.Bool
+	relayDisabled  atomic.Bool // user forced relay off; suppresses fallback
 	metricPeerPkts atomic.Int64
 	metricToPeer   atomic.Int64
 	metricLastRTT  atomic.Int64 // microseconds
@@ -82,6 +99,7 @@ func main() {
 	if *port == 0 || *role == "" {
 		log.Fatal("-port and -role are required")
 	}
+	effectiveRole.Store(*role)
 	if *secret != "" {
 		h := sha256.Sum256([]byte(*secret))
 		punchMagic = string(h[:4])
@@ -94,14 +112,12 @@ func main() {
 	log.Printf("listening on udp/%d", *port)
 	natType.Store("unknown")
 
-	var self, peer, clientAddr atomic.Value
+	var targetAddr *net.UDPAddr
 	if *peerStatic != "" {
-		peer.Store(*peerStatic)
+		peerEp.Store(*peerStatic)
 		curPeer.Store(*peerStatic)
 		addPeer(*peerStatic)
 	}
-
-	var targetAddr *net.UDPAddr
 	if *target != "" {
 		if targetAddr, err = net.ResolveUDPAddr("udp", *target); err != nil {
 			log.Fatal(err)
@@ -111,13 +127,17 @@ func main() {
 	if *metricsAddr != "" {
 		go startMetrics(*metricsAddr)
 	}
+	if *tuiMode {
+		startTUI()
+		defer stopTUI()
+	}
 
 	go stunLoop(conn)
 	if *topic != "" {
-		go rendezvousLoop(&self, &peer)
+		go rendezvousLoop()
 	}
-	go punchLoop(conn, &peer)
-	go detectNAT(&self)
+	go punchLoop(conn)
+	go detectNAT()
 
 	buf := make([]byte, 2000)
 	for {
@@ -130,10 +150,17 @@ func main() {
 
 		// probe reply (peer -> us)
 		if len(pkt) >= 12 && string(pkt[:4]) == probeRespMagic {
-			if p := pendingProbe.Swap(0); p > 0 {
-				metricLastRTT.Store(time.Since(time.Unix(0, p)).Microseconds())
+			now := time.Now()
+			peerSetMu.Lock()
+			if ts := peerProbeAt[src.String()]; ts > 0 {
+				rtt := now.Sub(time.Unix(0, ts)).Microseconds()
+				peerRTT[src.String()] = rtt
+				metricLastRTT.Store(rtt)
+				delete(peerProbeAt, src.String())
 			}
-			lastPeerProbe.Store(time.Now().UnixNano())
+			peerSetMu.Unlock()
+			lastPeerProbe.Store(now.UnixNano())
+			touchPeer(src.String())
 			continue
 		}
 		// probe request (peer -> us): echo timestamp
@@ -143,23 +170,26 @@ func main() {
 			copy(resp[4:], pkt[4:12])
 			conn.WriteToUDP(resp, src)
 			lastPeerProbe.Store(time.Now().UnixNano())
+			touchPeer(src.String())
 			continue
 		}
 
 		if isSTUN(pkt) {
 			if ep := parseSTUN(pkt); ep != nil {
 				s := ep.String()
-				if old, _ := self.Load().(string); old != s {
+				if old, _ := selfEp.Load().(string); old != s {
 					log.Printf("public endpoint %s", s)
 				}
-				self.Store(s)
+				selfEp.Store(s)
 			}
 			continue
 		}
 		if len(pkt) >= 4 && string(pkt[:4]) == punchMagic {
-			peer.Store(src.String()) // learn the real mapping from the punch itself
+			peerEp.Store(src.String()) // learn the real mapping from the punch itself
 			curPeer.Store(src.String())
 			lastPeerProbe.Store(time.Now().UnixNano())
+			addPeer(src.String())
+			touchPeer(src.String())
 			if usingRelay.Load() && *relay != "" && src.String() != *relay {
 				usingRelay.Store(false)
 				log.Printf("direct peer resumed: %s", src.String())
@@ -170,7 +200,9 @@ func main() {
 			// reply from local target: broadcast to all peers (multi-peer)
 			for _, p := range peerList() {
 				if a, err := net.ResolveUDPAddr("udp", p); err == nil {
-					conn.WriteToUDP(pkt, a)
+					if _, err := conn.WriteToUDP(pkt, a); err == nil {
+						countPeerPkt(peerTx, p)
+					}
 				}
 			}
 			continue
@@ -181,23 +213,29 @@ func main() {
 			metricToPeer.Add(1)
 			peers := peerList()
 			if len(peers) == 0 {
-				if p, _ := peer.Load().(string); p != "" {
+				if p, _ := peerEp.Load().(string); p != "" {
 					if a, err := net.ResolveUDPAddr("udp", p); err == nil {
-						conn.WriteToUDP(pkt, a)
+						if _, err := conn.WriteToUDP(pkt, a); err == nil {
+							countPeerPkt(peerTx, p)
+						}
 					}
 				}
 			} else {
 				// client mode: send to the last known peer
 				p := peers[len(peers)-1]
 				if a, err := net.ResolveUDPAddr("udp", p); err == nil {
-					conn.WriteToUDP(pkt, a)
+					if _, err := conn.WriteToUDP(pkt, a); err == nil {
+						countPeerPkt(peerTx, p)
+					}
 				}
 			}
 			continue
 		}
 		// external: a peer (multi-peer capable)
-		peer.Store(src.String())
+		peerEp.Store(src.String())
 		addPeer(src.String())
+		touchPeer(src.String())
+		countPeerPkt(peerRx, src.String())
 		lastPeerProbe.Store(time.Now().UnixNano())
 		metricPeerPkts.Add(1)
 		if targetAddr != nil {
@@ -260,15 +298,15 @@ func stunProbe(server string) (*endpoint, error) {
 	return ep, nil
 }
 
-func detectNAT(self *atomic.Value) {
+func detectNAT() {
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if s, _ := self.Load().(string); s != "" {
+		if s, _ := selfEp.Load().(string); s != "" {
 			break
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	s, _ := self.Load().(string)
+	s, _ := selfEp.Load().(string)
 	if s == "" {
 		natType.Store("unknown")
 		return
@@ -287,12 +325,16 @@ func detectNAT(self *atomic.Value) {
 	log.Printf("NAT type: %s (primary=%s secondary=%s)", natType.Load(), s, sec.String())
 }
 
-func punchLoop(conn *net.UDPConn, peer *atomic.Value) {
+func punchLoop(conn *net.UDPConn) {
 	var lastProbe time.Time
 	for {
+		if punchPaused.Load() {
+			time.Sleep(5 * time.Second)
+			continue
+		}
 		peers := peerList()
 		if len(peers) == 0 {
-			if p, _ := peer.Load().(string); p != "" {
+			if p, _ := peerEp.Load().(string); p != "" {
 				peers = []string{p}
 			}
 		}
@@ -315,14 +357,16 @@ func punchLoop(conn *net.UDPConn, peer *atomic.Value) {
 					copy(buf[:4], probeReqMagic)
 					binary.BigEndian.PutUint64(buf[4:], uint64(ts))
 					if _, err := conn.WriteToUDP(buf, a); err == nil {
-						pendingProbe.Store(ts)
+						peerSetMu.Lock()
+						peerProbeAt[p] = ts
+						peerSetMu.Unlock()
 					}
 				}
 			}
 			lastProbe = now
 		}
 		// relay fallback (global)
-		if *relay != "" && !usingRelay.Load() {
+		if *relay != "" && !usingRelay.Load() && !relayDisabled.Load() {
 			stalled := false
 			for _, p := range peers {
 				peerSetMu.Lock()
@@ -362,7 +406,7 @@ func punchLoop(conn *net.UDPConn, peer *atomic.Value) {
 	}
 }
 
-func rendezvousLoop(self, peer *atomic.Value) {
+func rendezvousLoop() {
 	url := "https://ntfy.sh/" + *topic
 	hc := &http.Client{
 		Timeout: 10 * time.Second,
@@ -375,8 +419,20 @@ func rendezvousLoop(self, peer *atomic.Value) {
 	var failures int
 	var firstFail time.Time
 	var lastPost time.Time
+	var lastConflictWarn time.Time
 	var lastSelf string
 	const heartbeat = 1 * time.Hour
+	runRole := *role
+	if !*allowDup {
+		newRole, conflict, err := resolveRole(url, hc, *role)
+		if err != nil {
+			log.Printf("role check skipped: %v", err)
+		} else if newRole != *role {
+			log.Printf("role %q is active at %s; using generated role %q", *role, conflict, newRole)
+			runRole = newRole
+		}
+	}
+	effectiveRole.Store(runRole)
 	// ntfy.sh free tier: 250 messages/day/visitor (IP) and 1 req/5s after a
 	// 60 burst. Posting every 10s burns the daily cap in ~40 min, which is
 	// what silenced rendezvous in the first place. Publish only on change or a
@@ -384,7 +440,7 @@ func rendezvousLoop(self, peer *atomic.Value) {
 	// currently rate-limited still learns the last published endpoint.
 	for {
 		good := true
-		resp, err := hc.Get(url + "/raw?poll=1&since=12h")
+		resp, err := hc.Get(url + "/json?poll=1&since=12h")
 		if err != nil {
 			log.Printf("rv get: %v", err)
 			good = false
@@ -399,25 +455,32 @@ func rendezvousLoop(self, peer *atomic.Value) {
 			resp.Body.Close()
 			good = false
 		} else {
-			body, _ := io.ReadAll(resp.Body)
+			raw, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
-			updatePeerTable(string(body), *role, *secret)
-			if ep := peerFromLines(string(body), *role, *secret); ep != "" {
-				if cur, _ := peer.Load().(string); cur != ep {
+			body, announces := parseRVFeed(raw)
+			recordAnnounces(announces)
+			updatePeerTable(body, runRole, *secret)
+			pruneStalePeers()
+			if txt := roleConflictText(); txt != "" && time.Since(lastConflictWarn) > 10*time.Minute {
+				log.Printf("duplicate role announced: %s (give each device a unique -role)", txt)
+				lastConflictWarn = time.Now()
+			}
+			if ep := peerFromLines(body, runRole, *secret); ep != "" {
+				if cur, _ := peerEp.Load().(string); cur != ep {
 					log.Printf("peer endpoint %s", ep)
 				}
-				peer.Store(ep)
+				peerEp.Store(ep)
 				curPeer.Store(ep)
 				addPeer(ep)
 			}
 		}
 
-		s, _ := self.Load().(string)
+		s, _ := selfEp.Load().(string)
 		if s != "" {
 			if needPost(s, lastSelf, lastPost, time.Now(), heartbeat) {
-				msg := *role + " " + s
+				msg := runRole + " " + s
 				if *secret != "" {
-					msg += " " + signMessage(*secret, *role, s)
+					msg += " " + signMessage(*secret, runRole, s)
 				}
 				resp, err := hc.Post(url, "text/plain", strings.NewReader(msg))
 				if err != nil {
@@ -462,10 +525,17 @@ func rendezvousLoop(self, peer *atomic.Value) {
 
 func startMetrics(addr string) {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/peers", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(peersJSON())
+	})
 	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		curEp, _ := curPeer.Load().(string)
 		snap := map[string]any{
+			"role":                roleName(),
+			"configured_role":     *role,
+			"public":              selfEp.Load(),
 			"nat_type":            natType.Load(),
 			"peer":                curEp,
 			"using_relay":         usingRelay.Load(),
@@ -474,6 +544,8 @@ func startMetrics(addr string) {
 			"last_peer_packet":    lastPeerProbe.Load(),
 			"last_rtt_us":         metricLastRTT.Load(),
 			"peer_count":          len(peerList()),
+			"peers":               peersJSON(),
+			"role_conflicts":      roleConflicts(),
 			"rendezvous_failures": metricRVFail.Load(),
 		}
 		_ = json.NewEncoder(w).Encode(snap)
@@ -481,6 +553,48 @@ func startMetrics(addr string) {
 	if err := http.ListenAndServe(addr, mux); err != nil {
 		log.Printf("metrics: %v", err)
 	}
+}
+
+type peerJSON struct {
+	Name         string `json:"name"`
+	Endpoint     string `json:"endpoint"`
+	State        string `json:"state"`
+	RTTus        int64  `json:"rtt_us"`
+	Rx           int64  `json:"rx"`
+	Tx           int64  `json:"tx"`
+	LastPacketMs int64  `json:"last_packet_ms"` // -1 if never
+	AnnouncedMs  int64  `json:"announced_ms"`   // -1 if never announced
+	Online       bool   `json:"online"`
+}
+
+// peersJSON is the device roster shown by /peers: one entry per known device,
+// latest endpoint per role, no relay infrastructure row.
+func peersJSON() []peerJSON {
+	rows := tuiPeerRows()
+	out := make([]peerJSON, 0, len(rows))
+	for _, p := range rows {
+		if *relay != "" && p.endpoint == *relay {
+			continue
+		}
+		state, _ := peerState(p.name, p.endpoint)
+		peerSetMu.Lock()
+		rtt, rx, tx, last := peerRTT[p.endpoint], peerRx[p.endpoint], peerTx[p.endpoint], peerLastPkt[p.endpoint]
+		peerSetMu.Unlock()
+		ago := int64(-1)
+		if last > 0 {
+			ago = time.Since(time.Unix(0, last)).Milliseconds()
+		}
+		announced := int64(-1)
+		if age, ok := peerAnnounceAge(p.name); ok {
+			announced = age.Milliseconds()
+		}
+		out = append(out, peerJSON{
+			Name: p.name, Endpoint: p.endpoint, State: state,
+			RTTus: rtt, Rx: rx, Tx: tx, LastPacketMs: ago,
+			AnnouncedMs: announced, Online: peerOnline(p.name, p.endpoint),
+		})
+	}
+	return out
 }
 
 func peerTableSnapshot() map[string]string {
@@ -493,10 +607,250 @@ func peerTableSnapshot() map[string]string {
 	return out
 }
 
+type ntfyMsg struct {
+	Event   string `json:"event"`
+	Time    int64  `json:"time"`
+	Message string `json:"message"`
+}
+
+// parseRVFeed turns ntfy's polled JSON stream into the plain "role endpoint
+// [sig]" lines the rest of the code expects, plus the server timestamp of each
+// recent announcement, grouped by role and endpoint.
+func parseRVFeed(feed []byte) (string, map[string]map[string]int64) {
+	var b strings.Builder
+	seen := map[string]map[string]int64{}
+	for _, line := range strings.Split(strings.TrimSpace(string(feed)), "\n") {
+		var m ntfyMsg
+		if json.Unmarshal([]byte(line), &m) != nil || m.Event != "message" || m.Message == "" {
+			continue
+		}
+		b.WriteString(m.Message)
+		b.WriteByte('\n')
+		f := strings.Fields(m.Message)
+		if len(f) < 2 || m.Time <= 0 {
+			continue
+		}
+		if _, err := net.ResolveUDPAddr("udp", f[1]); err != nil {
+			continue
+		}
+		if seen[f[0]] == nil {
+			seen[f[0]] = map[string]int64{}
+		}
+		if ns := m.Time * int64(time.Second); ns > seen[f[0]][f[1]] {
+			seen[f[0]][f[1]] = ns
+		}
+	}
+	return b.String(), seen
+}
+
+func recordAnnounces(seen map[string]map[string]int64) {
+	peerSetMu.Lock()
+	for role, eps := range seen {
+		if peerSeen[role] == nil {
+			peerSeen[role] = map[string]int64{}
+		}
+		for ep, ts := range eps {
+			if ts > peerAnnounce[role] {
+				peerAnnounce[role] = ts
+			}
+			if ts > peerSeen[role][ep] {
+				peerSeen[role][ep] = ts
+			}
+		}
+	}
+	peerSetMu.Unlock()
+}
+
+const (
+	peerExpire         = 12 * time.Hour
+	roleConflictWindow = 70 * time.Minute
+)
+
+// roleConflicts lists roles announced from more than one endpoint recently:
+// two live devices are using the same role and will ignore each other.
+func roleConflicts() map[string][]string {
+	cutoff := time.Now().Add(-roleConflictWindow).UnixNano()
+	peerSetMu.Lock()
+	defer peerSetMu.Unlock()
+	out := map[string][]string{}
+	for role, eps := range peerSeen {
+		var live []string
+		for ep, ts := range eps {
+			if ts >= cutoff {
+				live = append(live, ep)
+			}
+		}
+		if len(live) > 1 {
+			sort.Strings(live)
+			out[role] = live
+		}
+	}
+	return out
+}
+
+func roleConflictText() string {
+	conflicts := roleConflicts()
+	if len(conflicts) == 0 {
+		return ""
+	}
+	roles := make([]string, 0, len(conflicts))
+	for role := range conflicts {
+		roles = append(roles, role)
+	}
+	sort.Strings(roles)
+	parts := make([]string, 0, len(roles))
+	for _, role := range roles {
+		parts = append(parts, role+" ("+strings.Join(conflicts[role], ", ")+")")
+	}
+	return strings.Join(parts, "; ")
+}
+
+// checkRoleUnique returns the endpoint that most recently announced our role
+// when that endpoint is not us. Older cached lines are ignored: the newest
+// announcement owns the role.
+// resolveRole returns the role to use. If the configured role is currently
+// owned by another endpoint, it picks a readable "<role>-<word>" alternative.
+func resolveRole(url string, hc *http.Client, configured string) (string, string, error) {
+	var self string
+	for i := 0; i < 100; i++ {
+		self, _ = selfEp.Load().(string)
+		if self != "" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if self == "" {
+		return configured, "", fmt.Errorf("no public endpoint yet (STUN blocked?)")
+	}
+	resp, err := hc.Get(url + "/json?poll=1&since=12h")
+	if err != nil {
+		return configured, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return configured, "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return configured, "", err
+	}
+	_, seen := parseRVFeed(raw)
+	role, conflict := pickRole(configured, self, seen, time.Now())
+	return role, conflict, nil
+}
+
+var roleWords = []string{
+	"red", "blue", "green", "gold", "mint", "coral", "amber", "teal",
+	"fox", "owl", "lynx", "bear", "wolf", "otter", "hare", "crow",
+	"pine", "wave", "star", "moon", "rain", "snow", "leaf", "rock",
+}
+
+// pickRole keeps the configured role when it is free (or ours), otherwise
+// returns a deterministic, readable alternative plus the conflicting endpoint.
+func pickRole(configured, self string, seen map[string]map[string]int64, now time.Time) (string, string) {
+	owner, at := roleOwner(seen, configured)
+	if owner == "" || owner == self || now.Sub(time.Unix(0, at)) > roleConflictWindow {
+		return configured, ""
+	}
+	for attempt := 0; attempt < len(roleWords)+64; attempt++ {
+		if cand := roleCandidate(configured, self, attempt); roleAvailable(seen, cand, self, now) {
+			return cand, owner
+		}
+	}
+	return configured, owner
+}
+
+func roleAvailable(seen map[string]map[string]int64, role, self string, now time.Time) bool {
+	owner, at := roleOwner(seen, role)
+	return owner == "" || owner == self || now.Sub(time.Unix(0, at)) > roleConflictWindow
+}
+
+func roleCandidate(configured, self string, attempt int) string {
+	base := configured
+	if len(base) > 15 {
+		base = base[:15]
+	}
+	word := roleWords[(roleSeed(configured+"|"+self)+attempt)%len(roleWords)]
+	cand := base + "-" + word
+	if attempt >= len(roleWords) {
+		cand += fmt.Sprintf("%d", attempt/len(roleWords)+1)
+	}
+	return cand
+}
+
+func roleSeed(s string) int {
+	h := 0
+	for _, r := range s {
+		h = h*31 + int(r)
+	}
+	return h & 0x7fffffff
+}
+
+func roleName() string {
+	if s, _ := effectiveRole.Load().(string); s != "" {
+		return s
+	}
+	return *role
+}
+
+// roleOwner is the endpoint with the most recent announcement for role.
+func roleOwner(seen map[string]map[string]int64, role string) (string, int64) {
+	var ep string
+	var at int64
+	for e, ts := range seen[role] {
+		if ts > at || (ts == at && e < ep) {
+			ep, at = e, ts
+		}
+	}
+	return ep, at
+}
+
+// pruneStalePeers drops roles that stopped announcing longer ago than the
+// rendezvous cache window, so old networks and endpoints do not linger.
+func pruneStalePeers() {
+	cutoff := time.Now().Add(-peerExpire).UnixNano()
+	fresh := map[string]bool{}
+	var stale []string
+	peerTableMu.Lock()
+	peerSetMu.Lock()
+	for role, ep := range peerTable {
+		if ts := peerAnnounce[role]; ts > 0 && ts < cutoff {
+			stale = append(stale, ep)
+		} else {
+			fresh[ep] = true
+		}
+	}
+	for role, ts := range peerAnnounce {
+		if ts < cutoff {
+			delete(peerAnnounce, role)
+		}
+	}
+	conflictCutoff := time.Now().Add(-roleConflictWindow).UnixNano()
+	for role, eps := range peerSeen {
+		for ep, ts := range eps {
+			if ts < conflictCutoff {
+				delete(eps, ep)
+			}
+		}
+		if len(eps) == 0 {
+			delete(peerSeen, role)
+		}
+	}
+	peerSetMu.Unlock()
+	peerTableMu.Unlock()
+
+	for _, ep := range stale {
+		if fresh[ep] || ep == *peerStatic || ep == *relay {
+			continue
+		}
+		removePeer(ep)
+	}
+}
+
 func updatePeerTable(body, role, secret string) {
 	lines := strings.Split(strings.TrimSpace(body), "\n")
+	var superseded []string
 	peerTableMu.Lock()
-	defer peerTableMu.Unlock()
 	for _, line := range lines {
 		f := strings.Fields(line)
 		if len(f) < 2 || f[0] == role {
@@ -510,8 +864,25 @@ func updatePeerTable(body, role, secret string) {
 				continue
 			}
 		}
+		if prev := peerTable[f[0]]; prev != "" && prev != f[1] {
+			superseded = append(superseded, prev)
+		}
 		peerTable[f[0]] = f[1]
 		addPeer(f[1])
+	}
+	inUse := make(map[string]bool, len(peerTable))
+	for _, ep := range peerTable {
+		inUse[ep] = true
+	}
+	peerTableMu.Unlock()
+
+	// A role that moved to a new public endpoint must not linger as a second,
+	// unnamed device. Keep endpoints another role (or -peer/-relay) still uses.
+	for _, ep := range superseded {
+		if inUse[ep] || ep == *peerStatic || ep == *relay {
+			continue
+		}
+		removePeer(ep)
 	}
 }
 
@@ -524,8 +895,48 @@ func addPeer(ep string) {
 	}
 	peerSetMu.Lock()
 	peerSet[ep] = time.Now()
-	peerLastSeen[ep] = time.Now().UnixNano()
+	// The rendezvous cache is re-read every poll; only start the silence
+	// clock on first discovery, not on every line that repeats it.
+	if _, ok := peerLastSeen[ep]; !ok {
+		peerLastSeen[ep] = time.Now().UnixNano()
+	}
 	peerSetMu.Unlock()
+}
+
+func removePeer(ep string) {
+	peerSetMu.Lock()
+	delete(peerSet, ep)
+	delete(peerLastSeen, ep)
+	delete(peerLastPkt, ep)
+	delete(peerLastWarn, ep)
+	delete(peerProbeAt, ep)
+	delete(peerRTT, ep)
+	delete(peerRx, ep)
+	delete(peerTx, ep)
+	peerSetMu.Unlock()
+	var roles []string
+	peerTableMu.Lock()
+	for role, tableEP := range peerTable {
+		if tableEP == ep {
+			delete(peerTable, role)
+			roles = append(roles, role)
+		}
+	}
+	peerTableMu.Unlock()
+	if len(roles) > 0 {
+		peerSetMu.Lock()
+		for _, role := range roles {
+			delete(peerAnnounce, role)
+			delete(peerSeen, role)
+		}
+		peerSetMu.Unlock()
+	}
+	if p, _ := peerEp.Load().(string); p == ep {
+		peerEp.Store("")
+	}
+	if p, _ := curPeer.Load().(string); p == ep {
+		curPeer.Store("")
+	}
 }
 
 func peerList() []string {
@@ -545,8 +956,19 @@ func touchPeer(ep string) {
 	}
 	peerSetMu.Lock()
 	if _, ok := peerSet[ep]; ok {
-		peerSet[ep] = time.Now()
-		peerLastSeen[ep] = time.Now().UnixNano()
+		now := time.Now()
+		peerSet[ep] = now
+		peerLastSeen[ep] = now.UnixNano()
+		peerLastPkt[ep] = now.UnixNano()
+	}
+	peerSetMu.Unlock()
+}
+
+// countPeerPkt bumps a per-device data counter; probe/punch traffic is not counted.
+func countPeerPkt(m map[string]int64, ep string) {
+	peerSetMu.Lock()
+	if _, ok := peerSet[ep]; ok {
+		m[ep]++
 	}
 	peerSetMu.Unlock()
 }
