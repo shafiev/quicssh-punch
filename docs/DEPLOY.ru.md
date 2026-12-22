@@ -105,7 +105,14 @@ Host openwrt-punch
     IdentitiesOnly yes
     BatchMode yes
     ConnectTimeout 30
-    ProxyCommand /usr/local/bin/quicssh client --addr 127.0.0.1:44433
+    ProxyCommand /usr/local/bin/quicssh client --addr 127.0.0.1:44433 --servercert ~/.ssh/quicssh-server.crt --no-passthrough
+```
+
+`~/.ssh/quicssh-server.crt` — сертификат, который пакет создаёт на роутере в
+`/etc/quicssh/server.crt`; сначала скопируйте его по SSH:
+
+```sh
+ssh root@ROUTER 'cat /etc/quicssh/server.crt' > ~/.ssh/quicssh-server.crt
 ```
 
 Подключение:
@@ -167,8 +174,59 @@ uci commit quicssh-punch
 /etc/init.d/quicssh-punch start
 ```
 
-Пакет также устанавливает и включает `quicssh-server` на `127.0.0.1:4433`.
+Пакет также устанавливает и включает `quicssh-server` на `127.0.0.1:4433`
+с самоподписанным сертификатом в `/etc/quicssh/server.crt`. Скопируйте этот
+сертификат на клиент и закрепите его через `--servercert`:
+
+```sh
+ssh root@ROUTER 'cat /etc/quicssh/server.crt' > ~/.ssh/quicssh-server.crt
+```
+
+Используйте на клиенте ту же версию `tsuna/quicssh`, что и на сервере; старый
+клиент `moul/quicssh` несовместим. Добавьте `--no-passthrough`, чтобы
+`scp`/`rsync`/`sftp` не обходили QUIC-релей.
 Для клиентской стороны оставьте `target` пустым и установите `role` в `'B'`.
+
+### Рабочий пример для OpenWrt (tsuna/quicssh)
+
+Сторона роутера (уже описана выше):
+
+```sh
+uci set quicssh-punch.main.enabled='1'
+uci set quicssh-punch.main.role='A'
+uci set quicssh-punch.main.topic='punch-<random>'
+uci set quicssh-punch.main.target='127.0.0.1:4433'
+uci commit quicssh-punch
+/etc/init.d/quicssh-punch enable
+/etc/init.d/quicssh-punch start
+```
+
+Сторона клиента (используйте тот же topic):
+
+```sh
+# Запустите локальный punch-релей и оставьте его работать.
+quicssh-punch -port 44433 -role B -topic 'punch-<random>' -metrics 127.0.0.1:9090
+
+# Один раз скопируйте сертификат роутера.
+ssh root@ROUTER 'cat /etc/quicssh/server.crt' > ~/.ssh/quicssh-server.crt
+```
+
+Подключение без изменения `~/.ssh/config`:
+
+```sh
+ssh -p 44433 \
+  -o 'ProxyCommand=quicssh client --addr %h:%p --servercert ~/.ssh/quicssh-server.crt --no-passthrough' \
+  -o ControlMaster=auto -o ControlPersist=60 -C \
+  -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+  -o ConnectTimeout=15 \
+  root@127.0.0.1 'echo ok'
+```
+
+`quicssh` должен быть клиентом `tsuna/quicssh`; `--servercert` обязателен, а
+`--no-passthrough` не даёт `scp`/`rsync`/`sftp` обходить QUIC-релей. Та же
+команда работает через `Host openwrt-punch` после добавления `ProxyCommand`
+из предыдущего раздела в `~/.ssh/config`. После завершения команды может
+появиться косметическая строка `Error: EOF`; код возврата SSH всё равно `0`.
 
 CI публикует `.apk` для OpenWrt только для `qualcommax/ipq807x`
 (`aarch64_cortex-a53`). Для `x86/64` или другой платформы соберите тот же

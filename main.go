@@ -211,18 +211,7 @@ func main() {
 			// local quicssh side (client or server)
 			clientAddr.Store(src.String())
 			metricToPeer.Add(1)
-			peers := peerList()
-			if len(peers) == 0 {
-				if p, _ := peerEp.Load().(string); p != "" {
-					if a, err := net.ResolveUDPAddr("udp", p); err == nil {
-						if _, err := conn.WriteToUDP(pkt, a); err == nil {
-							countPeerPkt(peerTx, p)
-						}
-					}
-				}
-			} else {
-				// client mode: send to the last known peer
-				p := peers[len(peers)-1]
+			if p := pickClientPeer(); p != "" {
 				if a, err := net.ResolveUDPAddr("udp", p); err == nil {
 					if _, err := conn.WriteToUDP(pkt, a); err == nil {
 						countPeerPkt(peerTx, p)
@@ -948,6 +937,28 @@ func peerList() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// pickClientPeer selects where local client traffic goes. The server uses
+// role "A" by convention; prefer it when present so other announced devices
+// (e.g. a phone) don't steal the relay. Fall back to the last known peer.
+func pickClientPeer() string {
+	peerTableMu.Lock()
+	server := peerTable["A"]
+	peerTableMu.Unlock()
+	if server != "" {
+		peerSetMu.Lock()
+		_, ok := peerSet[server]
+		peerSetMu.Unlock()
+		if ok {
+			return server
+		}
+	}
+	if peers := peerList(); len(peers) > 0 {
+		return peers[len(peers)-1]
+	}
+	p, _ := curPeer.Load().(string)
+	return p
 }
 
 func touchPeer(ep string) {

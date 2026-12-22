@@ -2,10 +2,52 @@
 USE_PROCD=1
 START=97
 
+CERT=/etc/quicssh/server.crt
+KEY=/etc/quicssh/server.key
+
+ensure_cert() {
+	[ -s "$CERT" ] && [ -s "$KEY" ] && return 0
+	mkdir -p /etc/quicssh
+	chmod 755 /etc/quicssh
+	umask 077
+	if command -v px5g >/dev/null 2>&1; then
+		px5g selfsigned -days 3650 -newkey rsa:2048 \
+			-keyout "$KEY" -out "$CERT" \
+			-subj /CN=quicssh-server \
+			-addext extendedKeyUsage=serverAuth \
+			-addext subjectAltName=DNS:localhost \
+			-addext subjectAltName=IP:127.0.0.1 >/dev/null 2>&1
+	elif command -v openssl >/dev/null 2>&1; then
+		openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+			-keyout "$KEY" -out "$CERT" -subj "/CN=quicssh-server" \
+			-addext "subjectAltName=DNS:localhost,IP:127.0.0.1" >/dev/null 2>&1
+	else
+		logger -t quicssh-server "px5g and openssl not found; falling back to --insecure"
+		return 1
+	fi
+	if [ ! -s "$CERT" ] || [ ! -s "$KEY" ]; then
+		logger -t quicssh-server "failed to generate self-signed certificate"
+		rm -f "$KEY" "$CERT"
+		return 1
+	fi
+	chmod 600 "$KEY"
+	chmod 644 "$CERT"
+	logger -t quicssh-server "generated self-signed certificate at $CERT"
+	return 0
+}
+
 start_service() {
+	local have_cert=0
+	ensure_cert && have_cert=1
+
 	procd_open_instance
 	# Loopback only; reach it through the quicssh-punch relay (target 127.0.0.1:4433).
-	procd_set_param command /usr/bin/quicssh server --bind 127.0.0.1:4433
+	procd_set_param command /usr/bin/quicssh server --bind 127.0.0.1:4433 --sshdaddr 127.0.0.1:22
+	if [ "$have_cert" = 1 ]; then
+		procd_append_param command --cert "$CERT" --key "$KEY"
+	else
+		procd_append_param command --insecure
+	fi
 	procd_set_param respawn 3600 5 5
 	procd_set_param stdout 1
 	procd_set_param stderr 1

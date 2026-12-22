@@ -9,7 +9,7 @@ packaging/openwrt/
 │   ├── quicssh-punch.init        # procd service, reads /etc/config/quicssh-punch
 │   ├── quicssh-server.init       # procd service for the bundled quicssh server
 │   └── quicssh-punch.config      # UCI config (disabled by default)
-├── quicssh-src/                  # vendored moul/quicssh v1.0.0 source (Apache-2.0)
+├── quicssh-src/                  # vendored tsuna/quicssh v1.4.0 source (Apache-2.0)
 └── luci-app-quicssh-punch/       # optional LuCI web interface
     ├── Makefile
     ├── luasrc/controller/quicssh_punch.lua
@@ -40,9 +40,10 @@ It installs:
 | File | Purpose |
 |---|---|
 | `/usr/bin/quicssh-punch` | the relay (statically linked) |
-| `/usr/bin/quicssh` | QUIC SSH server, built from the vendored `quicssh-src` |
+| `/usr/bin/quicssh` | QUIC SSH proxy, built from the vendored `quicssh-src` |
 | `/etc/init.d/quicssh-punch` | procd service, enabled but idle until configured |
-| `/etc/init.d/quicssh-server` | procd service for `quicssh server --bind 127.0.0.1:4433`, enabled by the package |
+| `/etc/init.d/quicssh-server` | procd service for `quicssh server --bind 127.0.0.1:4433 --sshdaddr 127.0.0.1:22`, enabled by the package |
+| `/etc/quicssh/server.crt`, `/etc/quicssh/server.key` | self-signed TLS cert/key generated on first start (via `px5g`, or `openssl` if present) |
 | `/etc/config/quicssh-punch` | UCI config, `enabled '0'` by default |
 
 ## Configure on the router
@@ -65,13 +66,48 @@ uci commit quicssh-punch
 The same package works for the client side: leave `target` empty and set
 `role 'B'`.
 
+The bundled client is the same `quicssh` binary. It must pin the server
+certificate generated on the router:
+
+```sh
+ssh root@ROUTER 'cat /etc/quicssh/server.crt' > ~/.ssh/quicssh-server.crt
+```
+
+Then use it in `~/.ssh/config`:
+
+```
+Host openwrt-punch
+    ProxyCommand /usr/local/bin/quicssh client --addr 127.0.0.1:44433 --servercert ~/.ssh/quicssh-server.crt --no-passthrough
+```
+
+The old `moul/quicssh` client is not wire-compatible with this server; update
+the workstation client too. `--no-passthrough` keeps `scp`/`rsync`/`sftp` on the
+QUIC relay instead of bypassing it to direct TCP.
+
+Working example with a local `quicssh-punch` relay on port `44433` and the
+router passwordless SSH config installed:
+
+```sh
+quicssh-punch -port 44433 -role B -topic 'punch-<random>' -metrics 127.0.0.1:9090
+ssh root@ROUTER 'cat /etc/quicssh/server.crt' > ~/.ssh/quicssh-server.crt
+ssh -p 44433 \
+  -o 'ProxyCommand=quicssh client --addr %h:%p --servercert ~/.ssh/quicssh-server.crt --no-passthrough' \
+  root@127.0.0.1 'echo ok'
+```
+
 ## Bundled quicssh
 
-`quicssh-src/` is upstream `moul.io/quicssh` v1.0.0 (Apache-2.0, see
-`quicssh-src/LICENSE`), with its Go dependencies vendored so the package
-builds offline with the SDK's Go toolchain. Its `quic-go` v0.7.1 dependency
-speaks the QUIC version expected by the existing `quicssh client`; newer
-`quic-go` is wire-incompatible. Upstream's startup check
-`qtls.ConnectionState not compatible with tls.ConnectionState` panics on
-modern Go, so that unused check is disabled in
-`quicssh-src/vendor/github.com/lucas-clemente/quic-go/internal/handshake/unsafe.go`.
+`quicssh-src/` is upstream
+[`tsuna/quicssh`](https://github.com/tsuna/quicssh) v1.4.0 (Apache-2.0, see
+`quicssh-src/LICENSE`), with its Go dependencies vendored so the package builds
+offline with the SDK's Go toolchain. Its `go.mod` `go` directive was lowered
+from `1.27.0` to `1.26.0` so OpenWrt 25.12's Go 1.26 SDK can build it; no Go
+source was changed.
+
+The package starts `quicssh server` loopback-only on `127.0.0.1:4433`,
+proxying to Dropbear on `127.0.0.1:22`. On first start it generates a
+self-signed certificate at `/etc/quicssh/server.crt` (key mode `0600`) using
+`px5g` (present on standard OpenWrt images) or `openssl`; if neither is
+available it falls back to `--insecure`. Connect with a `quicssh` client from
+the same upstream release using `--servercert`, or `--insecure` only for a
+quick test.

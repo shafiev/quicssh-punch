@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=quicssh-punch
-PKG_VERSION:=1.0.4
+PKG_VERSION:=1.0.5
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/shafiev/quicssh-punch/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=684d343df5cc44d60601558b9411e6225d26899170f4496bc51b259adfd51504
+PKG_HASH:=fc8124d7efbf087b5798b3c9f000141653d0996e502a43af4acf88d1b1bed6ba
 
 PKG_MAINTAINER:=Nail Shafiev <n.shafiev@small.kz>
 PKG_LICENSE:=AGPL-3.0-only

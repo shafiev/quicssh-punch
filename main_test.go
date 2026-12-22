@@ -321,6 +321,44 @@ func hasPeer(ep string) bool {
 	return false
 }
 
+func TestPickClientPeerPrefersServerRole(t *testing.T) {
+	const server, phone = "198.51.100.71:44433", "198.51.100.72:44433"
+	for _, ep := range []string{server, phone} {
+		removePeer(ep)
+		defer removePeer(ep)
+		addPeer(ep)
+	}
+	peerTableMu.Lock()
+	oldServer, oldPhone := peerTable["A"], peerTable["phone"]
+	peerTable["A"], peerTable["phone"] = server, phone
+	peerTableMu.Unlock()
+	defer func() {
+		peerTableMu.Lock()
+		if oldServer == "" {
+			delete(peerTable, "A")
+		} else {
+			peerTable["A"] = oldServer
+		}
+		if oldPhone == "" {
+			delete(peerTable, "phone")
+		} else {
+			peerTable["phone"] = oldPhone
+		}
+		peerTableMu.Unlock()
+	}()
+
+	if got := pickClientPeer(); got != server {
+		t.Fatalf("client peer = %q, want server %q", got, server)
+	}
+
+	peerTableMu.Lock()
+	delete(peerTable, "A")
+	peerTableMu.Unlock()
+	if got := pickClientPeer(); got != phone {
+		t.Fatalf("client peer without server = %q, want fallback %q", got, phone)
+	}
+}
+
 func namedCount(rows []peerJSON, name string) int {
 	n := 0
 	for _, row := range rows {
