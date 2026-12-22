@@ -10,6 +10,8 @@ on:
 jobs:
   build-openwrt:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -72,7 +74,9 @@ jobs:
       - name: Gather OpenWrt packages
         run: |
           mkdir -p /tmp/openwrt-sdk/apks
-          find /tmp/openwrt-sdk/sdk/bin/packages -type f -name '*.apk' -exec cp -n {} /tmp/openwrt-sdk/apks/ \;
+          find /tmp/openwrt-sdk/sdk/bin/packages -type f \
+            \( -name 'quicssh-punch-*.apk' -o -name 'luci-app-quicssh-punch-*.apk' \) \
+            -exec cp -n {} /tmp/openwrt-sdk/apks/ \;
           find /tmp/openwrt-sdk/apks -type f -name '*.apk' | sort
 
       - name: Upload packages
@@ -96,5 +100,7 @@ jobs:
           done
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
-          find /tmp/openwrt-sdk/sdk/bin/packages -type f -name '*.apk' -print0 | xargs -0 \
+          find /tmp/openwrt-sdk/sdk/bin/packages -type f \
+            \( -name 'quicssh-punch-*.apk' -o -name 'luci-app-quicssh-punch-*.apk' \) \
+            -print0 | xargs -0 \
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber
