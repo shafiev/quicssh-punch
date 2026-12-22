@@ -155,7 +155,7 @@ make menuconfig   # Network -> quicssh-punch
 make package/quicssh-punch/compile V=s
 ```
 
-Установите полученный пакет `.ipk`, затем настройте:
+Установите полученный пакет `.apk` (`apk add ./quicssh-punch-*.apk` на OpenWrt 25.12+; `opkg install` — только на 24.10 и старше), затем настройте:
 
 ```sh
 uci set quicssh-punch.main.enabled='1'

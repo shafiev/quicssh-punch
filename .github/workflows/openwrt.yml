@@ -71,15 +71,15 @@ jobs:
 
       - name: Gather OpenWrt packages
         run: |
-          mkdir -p /tmp/openwrt-sdk/ipks
-          find /tmp/openwrt-sdk/sdk/bin/packages -type f -name '*.ipk' -exec cp -n {} /tmp/openwrt-sdk/ipks/ \;
-          find /tmp/openwrt-sdk/ipks -type f -name '*.ipk' | sort
+          mkdir -p /tmp/openwrt-sdk/apks
+          find /tmp/openwrt-sdk/sdk/bin/packages -type f -name '*.apk' -exec cp -n {} /tmp/openwrt-sdk/apks/ \;
+          find /tmp/openwrt-sdk/apks -type f -name '*.apk' | sort
 
       - name: Upload packages
         uses: actions/upload-artifact@v4
         with:
           name: openwrt-packages
-          path: /tmp/openwrt-sdk/ipks/*.ipk
+          path: /tmp/openwrt-sdk/apks/*.apk
           if-no-files-found: error
 
       - name: Attach packages to GitHub release
@@ -96,5 +96,5 @@ jobs:
           done
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
-          find /tmp/openwrt-sdk/sdk/bin/packages -type f -name '*.ipk' -print0 | xargs -0 \
+          find /tmp/openwrt-sdk/sdk/bin/packages -type f -name '*.apk' -print0 | xargs -0 \
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber

@@ -31,7 +31,8 @@ make menuconfig     # Network -> quicssh-punch
 make package/quicssh-punch/compile V=s
 ```
 
-The resulting `.ipk` is under `bin/packages/<arch>/base/` (or `packages/`).
+The resulting `.apk` (OpenWrt 25.12+ uses the apk package manager) is under
+`bin/packages/<arch>/base/` (or `packages/`).
 It installs:
 
 | File | Purpose |
