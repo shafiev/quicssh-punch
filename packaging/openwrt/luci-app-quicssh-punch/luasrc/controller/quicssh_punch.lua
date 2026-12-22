@@ -2,4 +2,145 @@ module("luci.controller.quicssh_punch", package.seeall)
 
 function index()
 	entry({"admin", "services", "quicssh_punch"}, cbi("quicssh_punch"), _("quicssh-punch"), 60).dependent = true
+	entry({"admin", "services", "quicssh_punch", "nodes"}, call("action_nodes"), _("All nodes"), 61).leaf = true
+end
+
+local function metrics_host_port(addr)
+	if not addr or addr == "" then
+		return nil, nil
+	end
+	addr = addr:match("^%s*(.-)%s*$")
+	local host, port = addr:match("^%[([^%]]+)%]:(%d+)$")
+	if not host then
+		host, port = addr:match("^([^:]*):(%d+)$")
+	end
+	if not port then
+		return nil, nil
+	end
+	if host == "" or host == "0.0.0.0" or host == "*" then
+		host = "127.0.0.1"
+	elseif host == "::" or host == "::0" then
+		host = "::1"
+	end
+	return host, tonumber(port)
+end
+
+local function fetch_metrics()
+	local uci = require("luci.model.uci").cursor()
+	local addr = uci:get("quicssh-punch", "main", "metrics")
+	local host, port = metrics_host_port(addr)
+	if not port then
+		return nil, addr, _("Metrics listen address is not configured in quicssh-punch settings.")
+	end
+
+	local nixio = require("nixio")
+	local jsonc = require("luci.jsonc")
+	local family = host:find(":") and "inet6" or "inet"
+	local sock = nixio.socket(family, "stream")
+	if not sock then
+		return nil, addr, _("Unable to create socket for metrics request.")
+	end
+	if not sock:setopt("socket", "sndtimeo", 2) or not sock:setopt("socket", "rcvtimeo", 2) then
+		sock:close()
+		return nil, addr, _("Unable to set socket timeout.")
+	end
+	local ok, err = sock:connect(host, port)
+	if not ok then
+		sock:close()
+		return nil, addr, string.format(_("Metrics server at %s is unreachable: %s"), tostring(addr), tostring(err))
+	end
+	sock:send("GET /metrics HTTP/1.0\r\nHost: " .. host .. "\r\nConnection: close\r\n\r\n")
+	local chunks = {}
+	while true do
+		local chunk = sock:recv(4096)
+		if not chunk or chunk == "" then
+			break
+		end
+		chunks[#chunks + 1] = chunk
+	end
+	sock:close()
+
+	local raw = table.concat(chunks)
+	local status = raw:match("^HTTP/%d+%.%d+ (%d+)")
+	if status ~= "200" then
+		return nil, addr, string.format(_("Metrics server returned HTTP %s."), tostring(status or "?"))
+	end
+	local body = raw:match("\r\n\r\n(.*)$") or raw
+	local data = jsonc.parse(body)
+	if type(data) ~= "table" then
+		return nil, addr, _("Metrics server returned invalid JSON.")
+	end
+	return data, addr, nil
+end
+
+local function fmt_age(ms)
+	if not ms or ms < 0 then
+		return "-"
+	end
+	if ms < 1000 then
+		return string.format("%d ms", ms)
+	end
+	local s = math.floor(ms / 1000)
+	if s < 60 then
+		return string.format("%d s", s)
+	end
+	if s < 3600 then
+		return string.format("%d m %d s", math.floor(s / 60), s % 60)
+	end
+	return string.format("%d h %d m", math.floor(s / 3600), math.floor((s % 3600) / 60))
+end
+
+function action_nodes()
+	local data, addr, err = fetch_metrics()
+	local summary = {
+		metrics_addr = addr,
+		error = err,
+	}
+	local peers = {}
+
+	if data then
+		summary.role = tostring(data.role or "-")
+		summary.configured_role = tostring(data.configured_role or "-")
+		summary.public = tostring(data.public or "-")
+		summary.nat_type = tostring(data.nat_type or "-")
+		summary.peer = tostring(data.peer or "-")
+		summary.using_relay = data.using_relay and _("yes") or _("no")
+		summary.peer_count = tostring(data.peer_count or 0)
+		summary.packets_from_peer = tostring(data.packets_from_peer or 0)
+		summary.packets_to_peer = tostring(data.packets_to_peer or 0)
+		summary.rendezvous_failures = tostring(data.rendezvous_failures or 0)
+		local conflicts = {}
+		if type(data.role_conflicts) == "table" then
+			for k, v in pairs(data.role_conflicts) do
+				conflicts[#conflicts + 1] = tostring(k) .. "=" .. tostring(v)
+			end
+		end
+		summary.role_conflicts = #conflicts > 0 and table.concat(conflicts, ", ") or "-"
+		if type(data.peers) == "table" then
+			for i, p in ipairs(data.peers) do
+				local rtt = "-"
+				if p.rtt_us and p.rtt_us > 0 then
+					rtt = string.format("%.1f ms", p.rtt_us / 1000)
+				end
+				peers[#peers + 1] = {
+					name = (p.name and p.name ~= "") and tostring(p.name) or "-",
+					endpoint = tostring(p.endpoint or "-"),
+					state = tostring(p.state or "-"),
+					online = p.online and _("yes") or _("no"),
+					rtt = rtt,
+					rx = tostring(p.rx or 0),
+					tx = tostring(p.tx or 0),
+					last_packet = fmt_age(p.last_packet_ms),
+					announced = fmt_age(p.announced_ms),
+				}
+			end
+		end
+	end
+
+	require("luci.template").render("quicssh_punch/nodes", {
+		summary = summary,
+		peers = peers,
+		error = err,
+		metrics_addr = addr,
+	})
 end

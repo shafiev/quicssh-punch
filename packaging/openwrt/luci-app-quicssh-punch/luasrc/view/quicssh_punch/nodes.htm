@@ -1,0 +1,106 @@
+<%#
+ Copyright 2026 Naim Shafiev <shafiev@gmail.com>
+ Licensed under the AGPL-3.0-only license.
+-%>
+
+<%+header%>
+
+<div class="cbi-map">
+	<h2 name="content"><%:quicssh-punch — All nodes%></h2>
+	<div class="cbi-map-descr">
+		<%:All nodes known to the local quicssh-punch daemon, read from its metrics HTTP server.%>
+	</div>
+
+	<% if error then %>
+		<div class="alert-message error">
+			<strong><%:Metrics server unavailable%>:</strong> <%=pcdata(error)%>
+			<% if metrics_addr and metrics_addr ~= "" then %>
+				<br/><%:Configured listen address%>: <code><%=pcdata(metrics_addr)%></code>
+			<% end %>
+		</div>
+	<% else %>
+		<div class="cbi-section">
+			<h3><%:Service status%></h3>
+			<table class="table">
+				<tr>
+					<th><%:Effective role%></th>
+					<td><%=pcdata(summary.role)%> (<%:configured%>: <%=pcdata(summary.configured_role)%>)</td>
+					<th><%:Public endpoint%></th>
+					<td><%=pcdata(summary.public)%></td>
+				</tr>
+				<tr>
+					<th><%:NAT type%></th>
+					<td><%=pcdata(summary.nat_type)%></td>
+					<th><%:Relay fallback active%></th>
+					<td><%=pcdata(summary.using_relay)%></td>
+				</tr>
+				<tr>
+					<th><%:Current peer%></th>
+					<td><%=pcdata(summary.peer)%></td>
+					<th><%:Peer count%></th>
+					<td><%=pcdata(summary.peer_count)%></td>
+				</tr>
+				<tr>
+					<th><%:Packets from peers%></th>
+					<td><%=pcdata(summary.packets_from_peer)%></td>
+					<th><%:Packets to peers%></th>
+					<td><%=pcdata(summary.packets_to_peer)%></td>
+				</tr>
+				<tr>
+					<th><%:Rendezvous failures%></th>
+					<td><%=pcdata(summary.rendezvous_failures)%></td>
+					<th><%:Role conflicts%></th>
+					<td><%=pcdata(summary.role_conflicts)%></td>
+				</tr>
+				<tr>
+					<th><%:Metrics address%></th>
+					<td colspan="3"><code><%=pcdata(metrics_addr or "-")%></code></td>
+				</tr>
+			</table>
+		</div>
+
+		<div class="cbi-section">
+			<h3><%:All nodes%></h3>
+			<% if #peers == 0 then %>
+				<p><%:No nodes have been discovered yet.%></p>
+			<% else %>
+				<table class="table">
+					<thead>
+						<tr>
+							<th><%:Name%></th>
+							<th><%:Endpoint%></th>
+							<th><%:State%></th>
+							<th><%:Online%></th>
+							<th><%:RTT%></th>
+							<th><%:RX packets%></th>
+							<th><%:TX packets%></th>
+							<th><%:Last packet%></th>
+							<th><%:Announced%></th>
+						</tr>
+					</thead>
+					<tbody>
+					<% for _, p in ipairs(peers) do %>
+						<tr>
+							<td><%=pcdata(p.name)%></td>
+							<td><code><%=pcdata(p.endpoint)%></code></td>
+							<td><%=pcdata(p.state)%></td>
+							<td><%=pcdata(p.online)%></td>
+							<td><%=pcdata(p.rtt)%></td>
+							<td><%=pcdata(p.rx)%></td>
+							<td><%=pcdata(p.tx)%></td>
+							<td><%=pcdata(p.last_packet)%></td>
+							<td><%=pcdata(p.announced)%></td>
+						</tr>
+					<% end %>
+					</tbody>
+				</table>
+			<% end %>
+		</div>
+	<% end %>
+
+	<p>
+		<a class="btn cbi-button cbi-button-action" href="<%=url('admin/services/quicssh_punch/nodes')%>"><%:Refresh%></a>
+	</p>
+</div>
+
+<%+footer%>

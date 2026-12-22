@@ -46,6 +46,13 @@ It installs:
 | `/etc/quicssh/server.crt`, `/etc/quicssh/server.key` | self-signed TLS cert/key generated on first start (via `px5g`, or `openssl` if present) |
 | `/etc/config/quicssh-punch` | UCI config, `enabled '0'` by default |
 
+The package also adds **Services → quicssh-punch → All nodes** in LuCI. The
+page reads the local `/metrics` JSON endpoint (configured by the UCI `metrics`
+option, default `127.0.0.1:9090`) and lists every known node with state,
+endpoint, RTT, RX/TX counters and last-seen ages. The init script passes all
+UCI options (`stun`, `stun2`, `relay`, `secret`, `metrics`, `target`, `peer`)
+to `quicssh-punch`.
+
 ## Configure on the router
 
 Install the `.apk` (`apk add --allow-untrusted ./quicssh-punch-*.apk` or

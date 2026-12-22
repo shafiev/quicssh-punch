@@ -5,7 +5,7 @@ START=96
 
 start_instance() {
 	local section="$1"
-	local enabled port role topic target peer stun
+	local enabled port role topic target peer stun stun2 relay secret metrics
 
 	config_get_bool enabled "$section" enabled 0
 	[ "$enabled" = 1 ] || return 0
@@ -16,6 +16,10 @@ start_instance() {
 	config_get target "$section" target
 	config_get peer "$section" peer
 	config_get stun "$section" stun
+	config_get stun2 "$section" stun2
+	config_get relay "$section" relay
+	config_get secret "$section" secret
+	config_get metrics "$section" metrics
 
 	[ -n "$topic" ] || [ -n "$peer" ] || {
 		logger -t quicssh-punch "section $section: no topic or peer, not starting"
@@ -28,6 +32,10 @@ start_instance() {
 	[ -n "$target" ] && procd_append_param command -target "$target"
 	[ -n "$peer" ] && procd_append_param command -peer "$peer"
 	[ -n "$stun" ] && procd_append_param command -stun "$stun"
+	[ -n "$stun2" ] && procd_append_param command -stun2 "$stun2"
+	[ -n "$relay" ] && procd_append_param command -relay "$relay"
+	[ -n "$secret" ] && procd_append_param command -secret "$secret"
+	[ -n "$metrics" ] && procd_append_param command -metrics "$metrics"
 	procd_set_param respawn 3600 5 5
 	procd_set_param stdout 1
 	procd_set_param stderr 1

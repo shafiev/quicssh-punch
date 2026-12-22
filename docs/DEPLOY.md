@@ -233,6 +233,10 @@ CI publishes the OpenWrt `.apk` only for `qualcommax/ipq807x`
 `packaging/openwrt/` package with that target's OpenWrt SDK, or use the
 standalone `quicssh-punch-openwrt-x86_64` release binary with Option A.
 
+The LuCI app adds **Services → quicssh-punch → All nodes**, which reads the
+metrics server configured by `uci set quicssh-punch.main.metrics='127.0.0.1:9090'`
+(or `0.0.0.0:9090` for LAN access) and lists every known node.
+
 ## 5. Docker deployment
 
 Build or use the published image:

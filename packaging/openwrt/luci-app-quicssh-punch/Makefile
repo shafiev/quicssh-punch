@@ -1,10 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-quicssh-punch
-PKG_VERSION:=1.0.2
-PKG_RELEASE:=2
+PKG_VERSION:=1.0.3
+PKG_RELEASE:=1
 
-PKG_MAINTAINER:=Nail Shafiev <n.shafiev@small.kz>
+PKG_MAINTAINER:=Naim Shafiev <shafiev@gmail.com>
+LUCI_MAINTAINER:=Naim Shafiev <shafiev@gmail.com>
 PKG_LICENSE:=AGPL-3.0-only
 
 LUCI_TITLE:=LuCI support for quicssh-punch
