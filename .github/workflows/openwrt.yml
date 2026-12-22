@@ -48,6 +48,7 @@ jobs:
           mkdir -p "$SDK/package/quicssh-punch" "$SDK/package/luci-app-quicssh-punch"
           cp "$GITHUB_WORKSPACE/packaging/openwrt/Makefile" "$SDK/package/quicssh-punch/"
           cp -r "$GITHUB_WORKSPACE/packaging/openwrt/files" "$SDK/package/quicssh-punch/"
+          cp -r "$GITHUB_WORKSPACE/packaging/openwrt/quicssh-src" "$SDK/package/quicssh-punch/"
           cp -r "$GITHUB_WORKSPACE/packaging/openwrt/luci-app-quicssh-punch/"* "$SDK/package/luci-app-quicssh-punch/"
 
       - name: Configure packages

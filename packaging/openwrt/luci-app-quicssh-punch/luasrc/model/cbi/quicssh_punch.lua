@@ -21,7 +21,7 @@ topic = s:option(Value, "topic", translate("ntfy topic"))
 topic.rmempty = true
 
 target = s:option(Value, "target", translate("Target (server mode)"))
-target.placeholder = "10.144.1.1:4433"
+target.placeholder = "127.0.0.1:4433"
 target.rmempty = true
 
 peer = s:option(Value, "peer", translate("Static peer (testing)"))

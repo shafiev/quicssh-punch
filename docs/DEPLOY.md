@@ -161,13 +161,19 @@ Install the resulting `.apk` (`apk add ./quicssh-punch-*.apk` on OpenWrt 25.12+;
 uci set quicssh-punch.main.enabled='1'
 uci set quicssh-punch.main.role='A'
 uci set quicssh-punch.main.topic='punch-<random>'
-uci set quicssh-punch.main.target='10.144.1.1:4433'
+uci set quicssh-punch.main.target='127.0.0.1:4433'
 uci commit quicssh-punch
 /etc/init.d/quicssh-punch enable
 /etc/init.d/quicssh-punch start
 ```
 
+The package also installs and enables `quicssh-server` on `127.0.0.1:4433`.
 For the client side, leave `target` empty and set `role` to `'B'`.
+
+CI publishes the OpenWrt `.apk` only for `qualcommax/ipq807x`
+(`aarch64_cortex-a53`). For `x86/64` or another target, build the same
+`packaging/openwrt/` package with that target's OpenWrt SDK, or use the
+standalone `quicssh-punch-openwrt-x86_64` release binary with Option A.
 
 ## 5. Docker deployment
 

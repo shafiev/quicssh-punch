@@ -161,13 +161,20 @@ make package/quicssh-punch/compile V=s
 uci set quicssh-punch.main.enabled='1'
 uci set quicssh-punch.main.role='A'
 uci set quicssh-punch.main.topic='punch-<random>'
-uci set quicssh-punch.main.target='10.144.1.1:4433'
+uci set quicssh-punch.main.target='127.0.0.1:4433'
 uci commit quicssh-punch
 /etc/init.d/quicssh-punch enable
 /etc/init.d/quicssh-punch start
 ```
 
+Пакет также устанавливает и включает `quicssh-server` на `127.0.0.1:4433`.
 Для клиентской стороны оставьте `target` пустым и установите `role` в `'B'`.
+
+CI публикует `.apk` для OpenWrt только для `qualcommax/ipq807x`
+(`aarch64_cortex-a53`). Для `x86/64` или другой платформы соберите тот же
+пакет из `packaging/openwrt/` с помощью SDK соответствующей платформы или
+используйте отдельный бинарник `quicssh-punch-openwrt-x86_64` из релиза
+(вариант A).
 
 ## 5. Развертывание в Docker
 
