@@ -1,8 +1,10 @@
 module("luci.controller.quicssh_punch", package.seeall)
 
+local translate = require("luci.i18n").translate
+
 function index()
-	entry({"admin", "services", "quicssh_punch"}, cbi("quicssh_punch"), _("quicssh-punch"), 60).dependent = true
-	entry({"admin", "services", "quicssh_punch", "nodes"}, call("action_nodes"), _("All nodes"), 61).leaf = true
+	entry({"admin", "services", "quicssh_punch"}, cbi("quicssh_punch"), translate("quicssh-punch"), 60).dependent = true
+	entry({"admin", "services", "quicssh_punch", "nodes"}, call("action_nodes"), translate("All nodes"), 61).leaf = true
 end
 
 local function metrics_host_port(addr)
@@ -30,7 +32,7 @@ local function fetch_metrics()
 	local addr = uci:get("quicssh-punch", "main", "metrics")
 	local host, port = metrics_host_port(addr)
 	if not port then
-		return nil, addr, _("Metrics listen address is not configured in quicssh-punch settings.")
+		return nil, addr, translate("Metrics listen address is not configured in quicssh-punch settings.")
 	end
 
 	local nixio = require("nixio")
@@ -38,16 +40,16 @@ local function fetch_metrics()
 	local family = host:find(":") and "inet6" or "inet"
 	local sock = nixio.socket(family, "stream")
 	if not sock then
-		return nil, addr, _("Unable to create socket for metrics request.")
+		return nil, addr, translate("Unable to create socket for metrics request.")
 	end
 	if not sock:setopt("socket", "sndtimeo", 2) or not sock:setopt("socket", "rcvtimeo", 2) then
 		sock:close()
-		return nil, addr, _("Unable to set socket timeout.")
+		return nil, addr, translate("Unable to set socket timeout.")
 	end
 	local ok, err = sock:connect(host, port)
 	if not ok then
 		sock:close()
-		return nil, addr, string.format(_("Metrics server at %s is unreachable: %s"), tostring(addr), tostring(err))
+		return nil, addr, string.format(translate("Metrics server at %s is unreachable: %s"), tostring(addr), tostring(err))
 	end
 	sock:send("GET /metrics HTTP/1.0\r\nHost: " .. host .. "\r\nConnection: close\r\n\r\n")
 	local chunks = {}
@@ -63,12 +65,12 @@ local function fetch_metrics()
 	local raw = table.concat(chunks)
 	local status = raw:match("^HTTP/%d+%.%d+ (%d+)")
 	if status ~= "200" then
-		return nil, addr, string.format(_("Metrics server returned HTTP %s."), tostring(status or "?"))
+		return nil, addr, string.format(translate("Metrics server returned HTTP %s."), tostring(status or "?"))
 	end
 	local body = raw:match("\r\n\r\n(.*)$") or raw
 	local data = jsonc.parse(body)
 	if type(data) ~= "table" then
-		return nil, addr, _("Metrics server returned invalid JSON.")
+		return nil, addr, translate("Metrics server returned invalid JSON.")
 	end
 	return data, addr, nil
 end
@@ -104,7 +106,7 @@ function action_nodes()
 		summary.public = tostring(data.public or "-")
 		summary.nat_type = tostring(data.nat_type or "-")
 		summary.peer = tostring(data.peer or "-")
-		summary.using_relay = data.using_relay and _("yes") or _("no")
+		summary.using_relay = data.using_relay and translate("yes") or translate("no")
 		summary.peer_count = tostring(data.peer_count or 0)
 		summary.packets_from_peer = tostring(data.packets_from_peer or 0)
 		summary.packets_to_peer = tostring(data.packets_to_peer or 0)
@@ -126,7 +128,7 @@ function action_nodes()
 					name = (p.name and p.name ~= "") and tostring(p.name) or "-",
 					endpoint = tostring(p.endpoint or "-"),
 					state = tostring(p.state or "-"),
-					online = p.online and _("yes") or _("no"),
+					online = p.online and translate("yes") or translate("no"),
 					rtt = rtt,
 					rx = tostring(p.rx or 0),
 					tx = tostring(p.tx or 0),
