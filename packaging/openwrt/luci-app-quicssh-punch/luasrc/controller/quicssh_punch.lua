@@ -120,6 +120,7 @@ function action_nodes()
 		end
 		summary.last_rtt = (data.last_rtt_us and data.last_rtt_us > 0)
 			and string.format("%.1f ms", data.last_rtt_us / 1000) or "-"
+		summary.last_rtt_us = tostring(data.last_rtt_us or 0)
 		summary.rendezvous_failures = tostring(data.rendezvous_failures or 0)
 		local conflicts = {}
 		if type(data.role_conflicts) == "table" then

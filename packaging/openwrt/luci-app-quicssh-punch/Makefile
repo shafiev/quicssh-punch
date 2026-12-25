@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-quicssh-punch
 PKG_VERSION:=1.0.3
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 
 PKG_MAINTAINER:=Naim Shafiev <shafiev@gmail.com>
 LUCI_MAINTAINER:=Naim Shafiev <shafiev@gmail.com>

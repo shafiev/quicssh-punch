@@ -43,8 +43,8 @@
 				<tr>
 					<th><%:Last peer packet%></th>
 					<td><%=pcdata(summary.last_peer_packet)%></td>
-					<th><%:Last RTT%></th>
-					<td><%=pcdata(summary.last_rtt)%></td>
+					<th><%:Last RTT%> (last_rtt_us)</th>
+					<td><%=pcdata(summary.last_rtt)%> (<%=pcdata(summary.last_rtt_us)%> µs)</td>
 				</tr>
 				<tr>
 					<th><%:Packets from peers%></th>
@@ -112,6 +112,7 @@
 	<% end %>
 
 	<p>
+		<a class="btn cbi-button cbi-button-neutral" href="<%=url('admin/services/quicssh_punch/settings')%>"><%:Settings%></a>
 		<a class="btn cbi-button cbi-button-action" href="<%=url('admin/services/quicssh_punch/nodes')%>"><%:Refresh%></a>
 	</p>
 </div>
