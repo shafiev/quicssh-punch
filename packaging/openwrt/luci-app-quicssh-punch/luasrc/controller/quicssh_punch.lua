@@ -142,7 +142,8 @@ function action_nodes()
 	require("luci.template").render("quicssh_punch/nodes", {
 		summary = summary,
 		peers = peers,
-		error = err,
+		-- Always set this key: otherwise Lua's global error() is rendered in the template scope.
+		error = err or false,
 		metrics_addr = addr,
 	})
 end
