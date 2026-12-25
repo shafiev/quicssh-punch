@@ -3,8 +3,9 @@ module("luci.controller.quicssh_punch", package.seeall)
 local translate = require("luci.i18n").translate
 
 function index()
-	entry({"admin", "services", "quicssh_punch"}, cbi("quicssh_punch"), translate("quicssh-punch"), 60).dependent = true
-	entry({"admin", "services", "quicssh_punch", "nodes"}, call("action_nodes"), translate("All nodes"), 61).leaf = true
+	entry({"admin", "services", "quicssh_punch"}, alias("admin", "services", "quicssh_punch", "settings"), translate("quicssh-punch"), 60).dependent = true
+	entry({"admin", "services", "quicssh_punch", "settings"}, cbi("quicssh_punch"), translate("Settings"), 10).leaf = true
+	entry({"admin", "services", "quicssh_punch", "nodes"}, call("action_nodes"), translate("All nodes"), 20).leaf = true
 end
 
 local function metrics_host_port(addr)
@@ -72,7 +73,7 @@ local function fetch_metrics()
 	if type(data) ~= "table" then
 		return nil, addr, translate("Metrics server returned invalid JSON.")
 	end
-	return data, addr, nil
+	return data, addr, nil, body
 end
 
 local function fmt_age(ms)
@@ -93,7 +94,7 @@ local function fmt_age(ms)
 end
 
 function action_nodes()
-	local data, addr, err = fetch_metrics()
+	local data, addr, err, raw_json = fetch_metrics()
 	local summary = {
 		metrics_addr = addr,
 		error = err,
@@ -105,11 +106,20 @@ function action_nodes()
 		summary.configured_role = tostring(data.configured_role or "-")
 		summary.public = tostring(data.public or "-")
 		summary.nat_type = tostring(data.nat_type or "-")
-		summary.peer = tostring(data.peer or "-")
+		summary.peer = (data.peer and data.peer ~= "") and tostring(data.peer) or "-"
 		summary.using_relay = data.using_relay and translate("yes") or translate("no")
 		summary.peer_count = tostring(data.peer_count or 0)
 		summary.packets_from_peer = tostring(data.packets_from_peer or 0)
 		summary.packets_to_peer = tostring(data.packets_to_peer or 0)
+		local lastPkt = tonumber(data.last_peer_packet)
+		if lastPkt and lastPkt > 0 then
+			local age = os.time() - math.floor(lastPkt / 1000000000)
+			summary.last_peer_packet = fmt_age(math.max(age, 0) * 1000)
+		else
+			summary.last_peer_packet = "-"
+		end
+		summary.last_rtt = (data.last_rtt_us and data.last_rtt_us > 0)
+			and string.format("%.1f ms", data.last_rtt_us / 1000) or "-"
 		summary.rendezvous_failures = tostring(data.rendezvous_failures or 0)
 		local conflicts = {}
 		if type(data.role_conflicts) == "table" then
@@ -142,8 +152,8 @@ function action_nodes()
 	require("luci.template").render("quicssh_punch/nodes", {
 		summary = summary,
 		peers = peers,
-		-- Always set this key: otherwise Lua's global error() is rendered in the template scope.
-		error = err or false,
+		metrics_error = err or false,
 		metrics_addr = addr,
+		raw_json = raw_json,
 	})
 end

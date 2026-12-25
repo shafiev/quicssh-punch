@@ -11,9 +11,9 @@
 		<%:All nodes known to the local quicssh-punch daemon, read from its metrics HTTP server.%>
 	</div>
 
-	<% if error then %>
+	<% if metrics_error then %>
 		<div class="alert-message error">
-			<strong><%:Metrics server unavailable%>:</strong> <%=pcdata(error)%>
+			<strong><%:Metrics server unavailable%>:</strong> <%=pcdata(metrics_error)%>
 			<% if metrics_addr and metrics_addr ~= "" then %>
 				<br/><%:Configured listen address%>: <code><%=pcdata(metrics_addr)%></code>
 			<% end %>
@@ -39,6 +39,12 @@
 					<td><%=pcdata(summary.peer)%></td>
 					<th><%:Peer count%></th>
 					<td><%=pcdata(summary.peer_count)%></td>
+				</tr>
+				<tr>
+					<th><%:Last peer packet%></th>
+					<td><%=pcdata(summary.last_peer_packet)%></td>
+					<th><%:Last RTT%></th>
+					<td><%=pcdata(summary.last_rtt)%></td>
 				</tr>
 				<tr>
 					<th><%:Packets from peers%></th>
@@ -96,6 +102,13 @@
 				</table>
 			<% end %>
 		</div>
+
+		<% if raw_json then %>
+			<details class="cbi-section">
+				<summary><%:Raw metrics JSON%></summary>
+				<pre style="white-space:pre-wrap;word-break:break-word"><%=pcdata(raw_json)%></pre>
+			</details>
+		<% end %>
 	<% end %>
 
 	<p>
