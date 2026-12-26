@@ -1,6 +1,45 @@
 module("luci.controller.quicssh_punch", package.seeall)
 
-local translate = require("luci.i18n").translate
+local http = require("luci.http")
+local i18n = require("luci.i18n")
+local tparser = require("luci.template.parser")
+local translate = i18n.translate
+
+local LANG_COOKIE = "quicssh_punch_lang"
+local LANG_NAMES = { en = "English", ru = "Русский", az = "Azərbaycanca" }
+local current_app_lang
+
+local function normalize_lang(lang)
+	if type(lang) ~= "string" then
+		return nil
+	end
+	lang = lang:match("^(%a%a)")
+	if not lang then
+		return nil
+	end
+	lang = lang:lower()
+	return LANG_NAMES[lang] and lang or nil
+end
+
+function apply_language()
+	local lang = normalize_lang(http.getcookie(LANG_COOKIE))
+	if lang then
+		if lang == "en" then
+			-- make sure an empty English catalog exists so switching back works
+			tparser.load_catalog("en", i18n.i18ndir)
+		end
+		if i18n.setlanguage(lang) then
+			current_app_lang = lang
+			return lang
+		end
+	end
+	current_app_lang = normalize_lang(_G.L and _G.L.dispatcher and _G.L.dispatcher.lang) or "en"
+	return current_app_lang
+end
+
+function current_language()
+	return current_app_lang or apply_language()
+end
 
 function index()
 	entry({"admin", "services", "quicssh_punch"}, alias("admin", "services", "quicssh_punch", "settings"), "quicssh-punch", 60).dependent = true
@@ -94,6 +133,7 @@ local function fmt_age(ms)
 end
 
 function action_nodes()
+	apply_language()
 	local data, addr, err, raw_json = fetch_metrics()
 	local summary = {
 		metrics_addr = addr,

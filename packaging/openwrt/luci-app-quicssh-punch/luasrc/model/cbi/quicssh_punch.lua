@@ -1,5 +1,9 @@
+require("luci.controller.quicssh_punch").apply_language()
+
 m = Map("quicssh-punch", translate("quicssh-punch"),
 	translate("UDP hole-punch relay for quicssh (STUN + ntfy.sh rendezvous)."))
+
+m:append(Template("quicssh_punch/lang"))
 
 s = m:section(TypedSection, "quicssh-punch", translate("Settings"))
 s.anonymous = true

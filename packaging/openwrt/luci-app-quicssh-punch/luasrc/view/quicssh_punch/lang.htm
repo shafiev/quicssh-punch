@@ -1,0 +1,53 @@
+<%#
+ Copyright 2026 Naim Shafiev <shafiev@gmail.com>
+ Licensed under the AGPL-3.0-only license.
+-%>
+
+<%
+local q = require("luci.controller.quicssh_punch")
+local cur_lang = q.current_language()
+local labels = {
+	settings = translate("Settings"),
+	nodes = translate("All nodes"),
+	cur = cur_lang,
+}
+local options = {
+	{ "en", "English" },
+	{ "ru", "Русский" },
+	{ "az", "Azərbaycanca" },
+}
+%>
+
+<div class="cbi-section" style="text-align:right; margin:0 0 1em; pointer-events:auto">
+	<select class="cbi-input-select" onchange="document.cookie='quicssh_punch_lang='+this.value+'; path=/; max-age=31536000; samesite=lax';location.reload()">
+	<% for _, opt in ipairs(options) do %>
+		<option value="<%=pcdata(opt[1])%>"<% if opt[1] == cur_lang then %> selected<% end %>><%=pcdata(opt[2])%></option>
+	<% end %>
+	</select>
+</div>
+<script>
+(function() {
+	var labels = <%=luci.util.serialize_json(labels)%>;
+	function fixLabels() {
+		var links = document.querySelectorAll('#tabmenu a');
+		for (var i = 0; i < links.length; i++) {
+			var href = links[i].getAttribute('href') || '';
+			var text = /\/nodes$/.test(href) ? labels.nodes : (/\/settings$/.test(href) ? labels.settings : null);
+			if (text && links[i].textContent !== text)
+				links[i].textContent = text;
+		}
+		var page = /\/nodes$/.test(location.pathname) ? labels.nodes : labels.settings;
+		if (document.title.indexOf(' | ' + page) < 0) {
+			var t = document.title.replace(/(\| ).*$/, '$1' + page);
+			if (t !== document.title)
+				document.title = t;
+		}
+		if (document.documentElement.lang !== labels.cur)
+			document.documentElement.lang = labels.cur;
+	}
+	var tabs = document.getElementById('tabmenu');
+	if (tabs && window.MutationObserver)
+		new MutationObserver(fixLabels).observe(tabs, { childList: true, subtree: true });
+	fixLabels();
+})();
+</script>
