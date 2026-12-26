@@ -1,0 +1,185 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: LuCI: quicssh-punch\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: Naim Shafiev <shafiev@gmail.com>\n"
+"Language-Team: Russian\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "All nodes"
+msgstr "Все узлы"
+
+msgid ""
+"All nodes known to the local quicssh-punch daemon, read from its metrics "
+"HTTP server."
+msgstr ""
+"Все узлы, известные локальному демону quicssh-punch, полученные с его "
+"HTTP-сервера метрик."
+
+msgid "Announced"
+msgstr "Анонсирован"
+
+msgid "Client (B)"
+msgstr "Клиент (B)"
+
+msgid "Configured listen address"
+msgstr "Настроенный адрес прослушивания"
+
+msgid "Current peer"
+msgstr "Текущий пир"
+
+msgid "Effective role"
+msgstr "Фактическая роль"
+
+msgid "Enabled"
+msgstr "Включено"
+
+msgid "Endpoint"
+msgstr "Адрес"
+
+msgid "Last RTT"
+msgstr "Последний RTT"
+
+msgid "Last packet"
+msgstr "Последний пакет"
+
+msgid "Last peer packet"
+msgstr "Последний пакет пира"
+
+msgid "Metrics address"
+msgstr "Адрес метрик"
+
+msgid "Metrics listen address"
+msgstr "Адрес прослушивания метрик"
+
+msgid "Metrics listen address is not configured in quicssh-punch settings."
+msgstr ""
+"Адрес прослушивания метрик не настроен в параметрах quicssh-punch."
+
+msgid "Metrics server at %s is unreachable: %s"
+msgstr "Сервер метрик по адресу %s недоступен: %s"
+
+msgid "Metrics server returned HTTP %s."
+msgstr "Сервер метрик вернул HTTP %s."
+
+msgid "Metrics server returned invalid JSON."
+msgstr "Сервер метрик вернул некорректный JSON."
+
+msgid "Metrics server unavailable"
+msgstr "Сервер метрик недоступен"
+
+msgid "NAT type"
+msgstr "Тип NAT"
+
+msgid "Name"
+msgstr "Имя"
+
+msgid "No nodes have been discovered yet."
+msgstr "Узлы ещё не обнаружены."
+
+msgid "Online"
+msgstr "В сети"
+
+msgid "Packets from peers"
+msgstr "Пакеты от пиров"
+
+msgid "Packets to peers"
+msgstr "Пакеты к пирам"
+
+msgid "Peer count"
+msgstr "Количество пиров"
+
+msgid "Primary STUN server"
+msgstr "Основной STUN-сервер"
+
+msgid "Public endpoint"
+msgstr "Публичный адрес"
+
+msgid "RTT"
+msgstr "RTT"
+
+msgid "RX packets"
+msgstr "Входящие пакеты"
+
+msgid "Raw metrics JSON"
+msgstr "Исходный JSON метрик"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "Relay fallback active"
+msgstr "Резервный ретранслятор активен"
+
+msgid "Relay fallback address"
+msgstr "Адрес резервного ретранслятора"
+
+msgid "Rendezvous failures"
+msgstr "Ошибки рандеву"
+
+msgid "Role"
+msgstr "Роль"
+
+msgid "Role conflicts"
+msgstr "Конфликты ролей"
+
+msgid "Secondary STUN server"
+msgstr "Дополнительный STUN-сервер"
+
+msgid "Server (A)"
+msgstr "Сервер (A)"
+
+msgid "Service status"
+msgstr "Состояние службы"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "Shared secret"
+msgstr "Общий секрет"
+
+msgid "State"
+msgstr "Состояние"
+
+msgid "Static peer (testing)"
+msgstr "Статический пир (тестирование)"
+
+msgid "TX packets"
+msgstr "Исходящие пакеты"
+
+msgid "Target (server mode)"
+msgstr "Цель (режим сервера)"
+
+msgid "UDP hole-punch relay for quicssh (STUN + ntfy.sh rendezvous)."
+msgstr "UDP-ретранслятор пробивки NAT для quicssh (STUN + рандеву ntfy.sh)."
+
+msgid "UDP port"
+msgstr "UDP-порт"
+
+msgid "Unable to create socket for metrics request."
+msgstr "Не удалось создать сокет для запроса метрик."
+
+msgid "Unable to set socket timeout."
+msgstr "Не удалось установить тайм-аут сокета."
+
+msgid "configured"
+msgstr "настроено"
+
+msgid "no"
+msgstr "нет"
+
+msgid "ntfy topic"
+msgstr "Тема ntfy"
+
+msgid "quicssh-punch"
+msgstr "quicssh-punch"
+
+msgid "quicssh-punch — All nodes"
+msgstr "quicssh-punch — Все узлы"
+
+msgid "yes"
+msgstr "да"

@@ -1,0 +1,184 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: LuCI: quicssh-punch\n"
+"PO-Revision-Date: 2026-12-26 12:00+0000\n"
+"Last-Translator: Naim Shafiev <shafiev@gmail.com>\n"
+"Language-Team: Azerbaijani\n"
+"Language: az\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "All nodes"
+msgstr "Bütün qovşaqlar"
+
+msgid ""
+"All nodes known to the local quicssh-punch daemon, read from its metrics "
+"HTTP server."
+msgstr ""
+"Yerli quicssh-punch demonunun bildiyi bütün qovşaqlar, onun metrik HTTP "
+"serverindən oxunur."
+
+msgid "Announced"
+msgstr "Elan olunub"
+
+msgid "Client (B)"
+msgstr "Müştəri (B)"
+
+msgid "Configured listen address"
+msgstr "Təyin edilmiş dinləmə ünvanı"
+
+msgid "Current peer"
+msgstr "Cari peer"
+
+msgid "Effective role"
+msgstr "Faktiki rol"
+
+msgid "Enabled"
+msgstr "Aktivdir"
+
+msgid "Endpoint"
+msgstr "Ünvan"
+
+msgid "Last RTT"
+msgstr "Son RTT"
+
+msgid "Last packet"
+msgstr "Son paket"
+
+msgid "Last peer packet"
+msgstr "Son peer paketi"
+
+msgid "Metrics address"
+msgstr "Metrik ünvanı"
+
+msgid "Metrics listen address"
+msgstr "Metriklərin dinləmə ünvanı"
+
+msgid "Metrics listen address is not configured in quicssh-punch settings."
+msgstr ""
+"Metriklərin dinləmə ünvanı quicssh-punch tənzimləmələrində təyin edilməyib."
+
+msgid "Metrics server at %s is unreachable: %s"
+msgstr "%s ünvanındakı metrik serverinə çatmaq mümkün deyil: %s"
+
+msgid "Metrics server returned HTTP %s."
+msgstr "Metrik serveri HTTP %s qaytardı."
+
+msgid "Metrics server returned invalid JSON."
+msgstr "Metrik serveri etibarsız JSON qaytardı."
+
+msgid "Metrics server unavailable"
+msgstr "Metrik serveri əlçatmazdır"
+
+msgid "NAT type"
+msgstr "NAT növü"
+
+msgid "Name"
+msgstr "Ad"
+
+msgid "No nodes have been discovered yet."
+msgstr "Hələ heç bir qovşaq aşkar edilməyib."
+
+msgid "Online"
+msgstr "Onlayn"
+
+msgid "Packets from peers"
+msgstr "Peer-lərdən paketlər"
+
+msgid "Packets to peers"
+msgstr "Peer-lərə paketlər"
+
+msgid "Peer count"
+msgstr "Peer sayı"
+
+msgid "Primary STUN server"
+msgstr "Əsas STUN serveri"
+
+msgid "Public endpoint"
+msgstr "İctimai ünvan"
+
+msgid "RTT"
+msgstr "RTT"
+
+msgid "RX packets"
+msgstr "Qəbul edilən paketlər"
+
+msgid "Raw metrics JSON"
+msgstr "Xam metrik JSON"
+
+msgid "Refresh"
+msgstr "Yenilə"
+
+msgid "Relay fallback active"
+msgstr "Ehtiyat relay aktivdir"
+
+msgid "Relay fallback address"
+msgstr "Ehtiyat relay ünvanı"
+
+msgid "Rendezvous failures"
+msgstr "Rendezvous xətaları"
+
+msgid "Role"
+msgstr "Rol"
+
+msgid "Role conflicts"
+msgstr "Rol toqquşmaları"
+
+msgid "Secondary STUN server"
+msgstr "Köməkçi STUN serveri"
+
+msgid "Server (A)"
+msgstr "Server (A)"
+
+msgid "Service status"
+msgstr "Xidmətin vəziyyəti"
+
+msgid "Settings"
+msgstr "Tənzimləmələr"
+
+msgid "Shared secret"
+msgstr "Ümumi sirr"
+
+msgid "State"
+msgstr "Vəziyyət"
+
+msgid "Static peer (testing)"
+msgstr "Statik peer (sınaq)"
+
+msgid "TX packets"
+msgstr "Göndərilən paketlər"
+
+msgid "Target (server mode)"
+msgstr "Hədəf (server rejimi)"
+
+msgid "UDP hole-punch relay for quicssh (STUN + ntfy.sh rendezvous)."
+msgstr "quicssh üçün UDP hole-punch reləsi (STUN + ntfy.sh rendezvous)."
+
+msgid "UDP port"
+msgstr "UDP portu"
+
+msgid "Unable to create socket for metrics request."
+msgstr "Metrik sorğusu üçün soket yaradıla bilmədi."
+
+msgid "Unable to set socket timeout."
+msgstr "Soket üçün fasilə vaxtı təyin edilə bilmədi."
+
+msgid "configured"
+msgstr "təyin edilib"
+
+msgid "no"
+msgstr "xeyr"
+
+msgid "ntfy topic"
+msgstr "ntfy mövzusu"
+
+msgid "quicssh-punch"
+msgstr "quicssh-punch"
+
+msgid "quicssh-punch — All nodes"
+msgstr "quicssh-punch — Bütün qovşaqlar"
+
+msgid "yes"
+msgstr "bəli"

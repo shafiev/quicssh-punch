@@ -3,9 +3,9 @@ module("luci.controller.quicssh_punch", package.seeall)
 local translate = require("luci.i18n").translate
 
 function index()
-	entry({"admin", "services", "quicssh_punch"}, alias("admin", "services", "quicssh_punch", "settings"), translate("quicssh-punch"), 60).dependent = true
-	entry({"admin", "services", "quicssh_punch", "settings"}, cbi("quicssh_punch"), translate("Settings"), 10).leaf = true
-	entry({"admin", "services", "quicssh_punch", "nodes"}, call("action_nodes"), translate("All nodes"), 20).leaf = true
+	entry({"admin", "services", "quicssh_punch"}, alias("admin", "services", "quicssh_punch", "settings"), "quicssh-punch", 60).dependent = true
+	entry({"admin", "services", "quicssh_punch", "settings"}, cbi("quicssh_punch"), "Settings", 10).leaf = true
+	entry({"admin", "services", "quicssh_punch", "nodes"}, call("action_nodes"), "All nodes", 20).leaf = true
 end
 
 local function metrics_host_port(addr)
