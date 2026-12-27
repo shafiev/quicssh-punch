@@ -6,7 +6,7 @@ PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/shafiev/quicssh-punch/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=skip
+PKG_HASH:=4eb575294ba374aeed1b380af82cb514273095184da2020f05108a338ddf66e9
 
 PKG_MAINTAINER:=Naim Shafiev <shafiev@gmail.com>
 PKG_LICENSE:=AGPL-3.0-only
