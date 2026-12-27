@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -410,7 +411,13 @@ func rendezvousLoop() {
 	var lastPost time.Time
 	var lastConflictWarn time.Time
 	var lastSelf string
-	const heartbeat = 1 * time.Hour
+	var postBlockedUntil time.Time
+	const (
+		heartbeat      = 1 * time.Hour
+		minPostGap     = 15 * time.Minute
+		pollInterval   = 20 * time.Second
+		postRetryDelay = 60 * time.Second
+	)
 	runRole := *role
 	if !*allowDup {
 		newRole, conflict, err := resolveRole(url, hc, *role)
@@ -424,9 +431,9 @@ func rendezvousLoop() {
 	effectiveRole.Store(runRole)
 	// ntfy.sh free tier: 250 messages/day/visitor (IP) and 1 req/5s after a
 	// 60 burst. Posting every 10s burns the daily cap in ~40 min, which is
-	// what silenced rendezvous in the first place. Publish only on change or a
-	// slow heartbeat, and pull cached messages (12h) so a peer that is
-	// currently rate-limited still learns the last published endpoint.
+	// what silenced rendezvous in the first place. Publish changes only after
+	// minPostGap, plus a slow heartbeat, and pull cached messages (12h) so a
+	// peer that is currently rate-limited still learns the last endpoint.
 	for {
 		good := true
 		resp, err := hc.Get(url + "/json?poll=1&since=12h")
@@ -435,10 +442,11 @@ func rendezvousLoop() {
 			good = false
 			time.Sleep(30 * time.Second)
 		} else if resp.StatusCode == http.StatusTooManyRequests {
-			log.Printf("rv get: HTTP 429 (rate limited) — backing off")
+			d := parseRetryAfter(resp.Header.Get("Retry-After"), time.Now(), 60*time.Second)
+			log.Printf("rv get: HTTP 429 (rate limited) — backing off %v", d.Round(time.Second))
 			resp.Body.Close()
 			good = false
-			time.Sleep(60 * time.Second)
+			time.Sleep(d)
 		} else if resp.StatusCode != http.StatusOK {
 			log.Printf("rv get: HTTP %d", resp.StatusCode)
 			resp.Body.Close()
@@ -465,30 +473,31 @@ func rendezvousLoop() {
 		}
 
 		s, _ := selfEp.Load().(string)
-		if s != "" {
-			if needPost(s, lastSelf, lastPost, time.Now(), heartbeat) {
-				msg := runRole + " " + s
-				if *secret != "" {
-					msg += " " + signMessage(*secret, runRole, s)
-				}
-				resp, err := hc.Post(url, "text/plain", strings.NewReader(msg))
-				if err != nil {
-					log.Printf("rv post: %v", err)
-					good = false
-				} else if resp.StatusCode == http.StatusTooManyRequests {
-					log.Printf("rv post: HTTP 429 (rate limited) — backing off")
-					resp.Body.Close()
-					good = false
-					time.Sleep(60 * time.Second)
-				} else if resp.StatusCode != http.StatusOK {
-					log.Printf("rv post: HTTP %d", resp.StatusCode)
-					resp.Body.Close()
-					good = false
-				} else {
-					io.Copy(io.Discard, resp.Body)
-					resp.Body.Close()
-					lastSelf, lastPost = s, time.Now()
-				}
+		if s != "" && !time.Now().Before(postBlockedUntil) && needPost(s, lastSelf, lastPost, time.Now(), heartbeat, minPostGap) {
+			msg := runRole + " " + s
+			if *secret != "" {
+				msg += " " + signMessage(*secret, runRole, s)
+			}
+			resp, err := hc.Post(url, "text/plain", strings.NewReader(msg))
+			if err != nil {
+				log.Printf("rv post: %v", err)
+				good = false
+				postBlockedUntil = time.Now().Add(postRetryDelay)
+			} else if resp.StatusCode == http.StatusTooManyRequests {
+				d := parseRetryAfter(resp.Header.Get("Retry-After"), time.Now(), postRetryDelay)
+				log.Printf("rv post: HTTP 429 (rate limited) — backing off %v", d.Round(time.Second))
+				resp.Body.Close()
+				good = false
+				postBlockedUntil = time.Now().Add(d)
+			} else if resp.StatusCode != http.StatusOK {
+				log.Printf("rv post: HTTP %d", resp.StatusCode)
+				resp.Body.Close()
+				good = false
+				postBlockedUntil = time.Now().Add(postRetryDelay)
+			} else {
+				io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+				lastSelf, lastPost = s, time.Now()
 			}
 		}
 
@@ -508,8 +517,23 @@ func rendezvousLoop() {
 				log.Printf("rendezvous failing for %v (%d consecutive cycles)", time.Since(firstFail).Round(time.Second), failures)
 			}
 		}
-		time.Sleep(10 * time.Second)
+		time.Sleep(pollInterval)
 	}
+}
+
+// parseRetryAfter returns the delay requested by a Retry-After header,
+// falling back to def when the header is missing or unparseable.
+func parseRetryAfter(v string, now time.Time, def time.Duration) time.Duration {
+	v = strings.TrimSpace(v)
+	if secs, err := strconv.Atoi(v); err == nil && secs > 0 {
+		return time.Duration(secs) * time.Second
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		if d := t.Sub(now); d > 0 {
+			return d
+		}
+	}
+	return def
 }
 
 func startMetrics(addr string) {
@@ -1019,8 +1043,17 @@ func peerFromLines(body, role, secret string) string {
 	return ""
 }
 
-func needPost(self, lastSelf string, lastPost, now time.Time, heartbeat time.Duration) bool {
-	return self != "" && (self != lastSelf || now.Sub(lastPost) >= heartbeat)
+func needPost(self, lastSelf string, lastPost, now time.Time, heartbeat, minChangeGap time.Duration) bool {
+	if self == "" {
+		return false
+	}
+	if lastPost.IsZero() {
+		return true
+	}
+	if self != lastSelf {
+		return now.Sub(lastPost) >= minChangeGap
+	}
+	return now.Sub(lastPost) >= heartbeat
 }
 
 func failureShouldWarn(failures int) bool {

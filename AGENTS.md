@@ -26,7 +26,9 @@
 - `punchMagic` is `PUN0`, or the first 4 bytes of SHA-256 of `-secret`. Always pass `-secret` to
   derive it (rendezvous auth + punch obfuscation).
 - Direct punch falls back to `-relay` after ~2 min of peer silence; warn at >2 min silence.
-- ntfy.sh free tier rate limits (250 msgs/day/IP) — rendezvous polls every 10 s, backs off on 429.
+- ntfy.sh free tier rate limits (250 msgs/day/IP, 60 req/5min) — rendezvous polls every
+  20 s, publishes endpoint changes at most every 15 min plus an hourly heartbeat, honours
+  `Retry-After` on 429.
 
 ## CI / release
 

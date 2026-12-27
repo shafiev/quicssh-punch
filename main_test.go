@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"net"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -98,20 +99,44 @@ func TestPeerFromLines(t *testing.T) {
 func TestNeedPost(t *testing.T) {
 	now := time.Unix(1000, 0)
 	hb := time.Hour
-	if !needPost("self", "", time.Time{}, now, hb) {
+	gap := 15 * time.Minute
+	if !needPost("self", "", time.Time{}, now, hb, gap) {
 		t.Fatal("first publish should post")
 	}
-	if needPost("self", "self", now, now, hb) {
+	if needPost("self", "self", now, now, hb, gap) {
 		t.Fatal("unchanged within heartbeat should not post")
 	}
-	if !needPost("new", "self", now, now, hb) {
-		t.Fatal("changed endpoint should post")
+	if needPost("new", "self", now, now, hb, gap) {
+		t.Fatal("changed endpoint within min gap should not post")
 	}
-	if !needPost("self", "self", now.Add(-2*time.Hour), now, hb) {
+	if !needPost("new", "self", now.Add(-gap), now, hb, gap) {
+		t.Fatal("changed endpoint after min gap should post")
+	}
+	if !needPost("self", "self", now.Add(-2*time.Hour), now, hb, gap) {
 		t.Fatal("heartbeat elapsed should post")
 	}
-	if needPost("", "self", now, now, hb) {
+	if needPost("", "self", now, now, hb, gap) {
 		t.Fatal("empty self should not post")
+	}
+}
+
+func TestParseRetryAfter(t *testing.T) {
+	now := time.Unix(1000, 0)
+	if got := parseRetryAfter("9209", now, time.Minute); got != 9209*time.Second {
+		t.Fatalf("seconds = %v", got)
+	}
+	if got := parseRetryAfter("", now, time.Minute); got != time.Minute {
+		t.Fatalf("missing = %v", got)
+	}
+	if got := parseRetryAfter("garbage", now, time.Minute); got != time.Minute {
+		t.Fatalf("invalid = %v", got)
+	}
+	date := now.Add(2 * time.Minute).UTC().Format(http.TimeFormat)
+	if got := parseRetryAfter(date, now, time.Minute); got != 2*time.Minute {
+		t.Fatalf("http date = %v", got)
+	}
+	if got := parseRetryAfter(now.Add(-time.Minute).UTC().Format(http.TimeFormat), now, time.Minute); got != time.Minute {
+		t.Fatalf("past date = %v", got)
 	}
 }
 
