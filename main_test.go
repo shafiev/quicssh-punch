@@ -619,18 +619,9 @@ func TestPickRole(t *testing.T) {
 	}
 }
 
-func TestOpenWrtInitDefaults(t *testing.T) {
+func openwrtInitStart(t *testing.T, metrics string) string {
+	t.Helper()
 	initPath := "packaging/openwrt/files/quicssh-punch.init"
-	cfgPath := "packaging/openwrt/files/quicssh-punch.config"
-
-	cfg, err := os.ReadFile(cfgPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(cfg), "option enabled '1'") {
-		t.Fatal("default config does not enable the service")
-	}
-
 	out := filepath.Join(t.TempDir(), "out")
 	script := `
 config_get_bool() { eval "$1=1"; }
@@ -638,7 +629,7 @@ config_get() {
 	case "$3" in
 		port) eval "$1=44433" ;;
 		role) eval "$1=A" ;;
-		metrics) eval "$1=127.0.0.1:9090" ;;
+		metrics) eval "$1=\"$METRICS\"" ;;
 		*) eval "$1=" ;;
 	esac
 }
@@ -651,7 +642,7 @@ procd_close_instance() { echo "CLOSE" >> "$OUT"; }
 start_instance main
 `
 	cmd := exec.Command("sh", "-c", script)
-	cmd.Env = append(os.Environ(), "INIT="+initPath, "OUT="+out)
+	cmd.Env = append(os.Environ(), "INIT="+initPath, "OUT="+out, "METRICS="+metrics)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("init harness: %v\n%s", err, b)
 	}
@@ -659,7 +650,19 @@ start_instance main
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(got)
+	return string(got)
+}
+
+func TestOpenWrtInitDefaults(t *testing.T) {
+	cfg, err := os.ReadFile("packaging/openwrt/files/quicssh-punch.config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cfg), "option enabled '1'") {
+		t.Fatal("default config does not enable the service")
+	}
+
+	text := openwrtInitStart(t, "127.0.0.1:9090")
 	if !strings.Contains(text, "PARAM command /usr/bin/quicssh-punch -port 44433 -role A") {
 		t.Fatalf("procd command missing base args, got:\n%s", text)
 	}
@@ -668,5 +671,15 @@ start_instance main
 	}
 	if strings.Contains(text, "not starting") {
 		t.Fatalf("service refused to start without topic/peer:\n%s", text)
+	}
+}
+
+func TestOpenWrtInitEmptyMetrics(t *testing.T) {
+	text := openwrtInitStart(t, "")
+	if !strings.Contains(text, "PARAM command /usr/bin/quicssh-punch -port 44433 -role A") {
+		t.Fatalf("procd command missing base args, got:\n%s", text)
+	}
+	if strings.Contains(text, "-metrics") {
+		t.Fatalf("empty metrics option still passed -metrics, got:\n%s", text)
 	}
 }
