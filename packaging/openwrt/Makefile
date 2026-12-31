@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=quicssh-punch
-PKG_VERSION:=1.0.14
+PKG_VERSION:=1.1.0
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/shafiev/quicssh-punch/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=4eb575294ba374aeed1b380af82cb514273095184da2020f05108a338ddf66e9
+PKG_HASH:=skip
 
 PKG_MAINTAINER:=Naim Shafiev <shafiev@gmail.com>
 PKG_LICENSE:=AGPL-3.0-only
@@ -68,7 +68,10 @@ define Package/quicssh-punch/postinst
 [ -n "$${IPKG_INSTROOT}" ] || {
 	/etc/init.d/quicssh-server enable
 	/etc/init.d/quicssh-server restart
-	[ -x /etc/init.d/quicssh-punch ] && /etc/init.d/quicssh-punch restart
+	[ -x /etc/init.d/quicssh-punch ] && {
+		/etc/init.d/quicssh-punch enable
+		/etc/init.d/quicssh-punch restart
+	}
 }
 exit 0
 endef

@@ -237,7 +237,9 @@ CI публикует `.apk` для OpenWrt только для `qualcommax/ipq8
 LuCI-приложение добавляет **Services → quicssh-punch → All nodes**: страница
 читает metrics-сервер, заданный в
 `uci set quicssh-punch.main.metrics='127.0.0.1:9090'` (или `0.0.0.0:9090` для
-доступа из LAN), и показывает все известные узлы.
+доступа из LAN), и показывает все известные узлы. Роль и параметры подключения
+можно задать на
+[странице настроек LuCI](https://10.144.1.1/cgi-bin/luci/admin/services/quicssh_punch/settings).
 
 ## 5. Развертывание в Docker
 

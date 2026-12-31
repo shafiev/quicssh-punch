@@ -8,7 +8,7 @@ packaging/openwrt/
 ├── files/
 │   ├── quicssh-punch.init        # procd service, reads /etc/config/quicssh-punch
 │   ├── quicssh-server.init       # procd service for the bundled quicssh server
-│   └── quicssh-punch.config      # UCI config (disabled by default)
+│   └── quicssh-punch.config      # UCI config (enabled by default)
 ├── quicssh-src/                  # vendored tsuna/quicssh v1.4.0 source (Apache-2.0)
 └── luci-app-quicssh-punch/       # optional LuCI web interface
     ├── Makefile
@@ -41,17 +41,19 @@ It installs:
 |---|---|
 | `/usr/bin/quicssh-punch` | the relay (statically linked) |
 | `/usr/bin/quicssh` | QUIC SSH proxy, built from the vendored `quicssh-src` |
-| `/etc/init.d/quicssh-punch` | procd service, enabled but idle until configured |
+| `/etc/init.d/quicssh-punch` | procd service, enabled by default, reads `/etc/config/quicssh-punch` |
 | `/etc/init.d/quicssh-server` | procd service for `quicssh server --bind 127.0.0.1:4433 --sshdaddr 127.0.0.1:22`, enabled by the package |
 | `/etc/quicssh/server.crt`, `/etc/quicssh/server.key` | self-signed TLS cert/key generated on first start (via `px5g`, or `openssl` if present) |
-| `/etc/config/quicssh-punch` | UCI config, `enabled '0'` by default |
+| `/etc/config/quicssh-punch` | UCI config, `enabled '1'` by default with metrics on `127.0.0.1:9090` |
 
 The package also adds **Services → quicssh-punch → All nodes** in LuCI. The
 page reads the local `/metrics` JSON endpoint (configured by the UCI `metrics`
 option, default `127.0.0.1:9090`) and lists every known node with state,
 endpoint, RTT, RX/TX counters and last-seen ages. The init script passes all
 UCI options (`stun`, `stun2`, `relay`, `secret`, `metrics`, `target`, `peer`)
-to `quicssh-punch`.
+to `quicssh-punch`. Configure the role and connection on the
+[LuCI settings page](https://10.144.1.1/cgi-bin/luci/admin/services/quicssh_punch/settings);
+the role field accepts a custom role name in addition to `A` and `B`.
 
 ## Configure on the router
 

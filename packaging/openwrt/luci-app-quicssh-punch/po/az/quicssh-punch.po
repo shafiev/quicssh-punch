@@ -23,6 +23,9 @@ msgstr ""
 msgid "Announced"
 msgstr "Elan olunub"
 
+msgid "Choose A or B, or type a unique new role name and press Enter."
+msgstr "A və ya B seçin və ya unikal yeni rol adı yazıb Enter düyməsini basın."
+
 msgid "Client (B)"
 msgstr "Müştəri (B)"
 
@@ -78,11 +81,17 @@ msgstr "NAT növü"
 msgid "Name"
 msgstr "Ad"
 
+msgid "New role name"
+msgstr "Yeni rol adı"
+
 msgid "No nodes have been discovered yet."
 msgstr "Hələ heç bir qovşaq aşkar edilməyib."
 
 msgid "Online"
 msgstr "Onlayn"
+
+msgid "OpenWrt LuCI settings"
+msgstr "OpenWrt LuCI tənzimləmələri"
 
 msgid "Packets from peers"
 msgstr "Peer-lərdən paketlər"
@@ -125,6 +134,12 @@ msgstr "Rol"
 
 msgid "Role conflicts"
 msgstr "Rol toqquşmaları"
+
+msgid "Role is required."
+msgstr "Rol tələb olunur."
+
+msgid "Role must be a single word, up to 64 characters."
+msgstr "Rol 64 simvola qədər bir söz olmalıdır."
 
 msgid "Secondary STUN server"
 msgstr "Köməkçi STUN serveri"

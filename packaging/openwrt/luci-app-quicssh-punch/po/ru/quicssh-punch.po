@@ -24,6 +24,10 @@ msgstr ""
 msgid "Announced"
 msgstr "Анонсирован"
 
+msgid "Choose A or B, or type a unique new role name and press Enter."
+msgstr ""
+"Выберите A или B либо введите новое уникальное имя роли и нажмите Enter."
+
 msgid "Client (B)"
 msgstr "Клиент (B)"
 
@@ -79,11 +83,17 @@ msgstr "Тип NAT"
 msgid "Name"
 msgstr "Имя"
 
+msgid "New role name"
+msgstr "Имя новой роли"
+
 msgid "No nodes have been discovered yet."
 msgstr "Узлы ещё не обнаружены."
 
 msgid "Online"
 msgstr "В сети"
+
+msgid "OpenWrt LuCI settings"
+msgstr "Настройки OpenWrt LuCI"
 
 msgid "Packets from peers"
 msgstr "Пакеты от пиров"
@@ -126,6 +136,12 @@ msgstr "Роль"
 
 msgid "Role conflicts"
 msgstr "Конфликты ролей"
+
+msgid "Role is required."
+msgstr "Требуется роль."
+
+msgid "Role must be a single word, up to 64 characters."
+msgstr "Роль должна быть одним словом длиной до 64 символов."
 
 msgid "Secondary STUN server"
 msgstr "Дополнительный STUN-сервер"

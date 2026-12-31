@@ -16,10 +16,24 @@ port = s:option(Value, "port", translate("UDP port"))
 port.datatype = "port"
 port.default = "44433"
 
-role = s:option(ListValue, "role", translate("Role"))
+role = s:option(Value, "role", translate("Role"))
 role:value("A", translate("Server (A)"))
 role:value("B", translate("Client (B)"))
 role.default = "A"
+role.rmempty = false
+role.maxlength = 64
+role.combobox_manual = translate("New role name")
+role.description = translate("Choose A or B, or type a unique new role name and press Enter.")
+role.validate = function(self, value)
+	if type(value) ~= "string" then
+		return nil, translate("Role is required.")
+	end
+	value = value:match("^%s*(.-)%s*$")
+	if value == "" or #value > 64 or value:match("[%s%c]") then
+		return nil, translate("Role must be a single word, up to 64 characters.")
+	end
+	return value
+end
 
 topic = s:option(Value, "topic", translate("ntfy topic"))
 topic.rmempty = true

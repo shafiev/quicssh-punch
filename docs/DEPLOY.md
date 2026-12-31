@@ -235,7 +235,9 @@ standalone `quicssh-punch-openwrt-x86_64` release binary with Option A.
 
 The LuCI app adds **Services → quicssh-punch → All nodes**, which reads the
 metrics server configured by `uci set quicssh-punch.main.metrics='127.0.0.1:9090'`
-(or `0.0.0.0:9090` for LAN access) and lists every known node.
+(or `0.0.0.0:9090` for LAN access) and lists every known node. Configure the
+role and connection on the
+[LuCI settings page](https://10.144.1.1/cgi-bin/luci/admin/services/quicssh_punch/settings).
 
 ## 5. Docker deployment
 
