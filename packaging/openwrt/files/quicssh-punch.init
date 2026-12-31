@@ -21,11 +21,6 @@ start_instance() {
 	config_get secret "$section" secret
 	config_get metrics "$section" metrics
 
-	[ -n "$topic" ] || [ -n "$peer" ] || {
-		logger -t quicssh-punch "section $section: no topic or peer, not starting"
-		return 0
-	}
-
 	procd_open_instance "$section"
 	procd_set_param command /usr/bin/quicssh-punch -port "$port" -role "$role"
 	[ -n "$topic" ] && procd_append_param command -topic "$topic"

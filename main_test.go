@@ -4,6 +4,9 @@ import (
 	"encoding/binary"
 	"net"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -613,5 +616,57 @@ func TestPickRole(t *testing.T) {
 	ours := map[string]map[string]int64{"B": {self: now.UnixNano()}}
 	if own, c := pickRole("B", self, ours, now); own != "B" || c != "" {
 		t.Fatalf("own role changed: %q %q", own, c)
+	}
+}
+
+func TestOpenWrtInitDefaults(t *testing.T) {
+	initPath := "packaging/openwrt/files/quicssh-punch.init"
+	cfgPath := "packaging/openwrt/files/quicssh-punch.config"
+
+	cfg, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cfg), "option enabled '1'") {
+		t.Fatal("default config does not enable the service")
+	}
+
+	out := filepath.Join(t.TempDir(), "out")
+	script := `
+config_get_bool() { eval "$1=1"; }
+config_get() {
+	case "$3" in
+		port) eval "$1=44433" ;;
+		role) eval "$1=A" ;;
+		metrics) eval "$1=127.0.0.1:9090" ;;
+		*) eval "$1=" ;;
+	esac
+}
+logger() { echo "LOG $*" >> "$OUT"; }
+procd_open_instance() { echo "OPEN $*" >> "$OUT"; }
+procd_set_param() { echo "PARAM $*" >> "$OUT"; }
+procd_append_param() { echo "APPEND $*" >> "$OUT"; }
+procd_close_instance() { echo "CLOSE" >> "$OUT"; }
+. "$INIT"
+start_instance main
+`
+	cmd := exec.Command("sh", "-c", script)
+	cmd.Env = append(os.Environ(), "INIT="+initPath, "OUT="+out)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("init harness: %v\n%s", err, b)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(got)
+	if !strings.Contains(text, "PARAM command /usr/bin/quicssh-punch -port 44433 -role A") {
+		t.Fatalf("procd command missing base args, got:\n%s", text)
+	}
+	if !strings.Contains(text, "APPEND command -metrics 127.0.0.1:9090") {
+		t.Fatalf("procd command missing -metrics, got:\n%s", text)
+	}
+	if strings.Contains(text, "not starting") {
+		t.Fatalf("service refused to start without topic/peer:\n%s", text)
 	}
 }
