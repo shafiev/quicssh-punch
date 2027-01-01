@@ -33,7 +33,7 @@ msgid "Configured listen address"
 msgstr "Təyin edilmiş dinləmə ünvanı"
 
 msgid "Current peer"
-msgstr "Cari peer"
+msgstr "Cari tərəfdaş"
 
 msgid "Effective role"
 msgstr "Faktiki rol"
@@ -42,7 +42,7 @@ msgid "Enabled"
 msgstr "Aktivdir"
 
 msgid "Endpoint"
-msgstr "Ünvan"
+msgstr "Son nöqtə"
 
 msgid "Last RTT"
 msgstr "Son RTT"
@@ -51,7 +51,7 @@ msgid "Last packet"
 msgstr "Son paket"
 
 msgid "Last peer packet"
-msgstr "Son peer paketi"
+msgstr "Son tərəfdaş paketi"
 
 msgid "Metrics address"
 msgstr "Metrik ünvanı"
@@ -73,7 +73,7 @@ msgid "Metrics server returned invalid JSON."
 msgstr "Metrik serveri etibarsız JSON qaytardı."
 
 msgid "Metrics server unavailable"
-msgstr "Metrik serveri əlçatmazdır"
+msgstr "Metrik serveri əlçatan deyil"
 
 msgid "NAT type"
 msgstr "NAT növü"
@@ -91,19 +91,19 @@ msgid "Online"
 msgstr "Onlayn"
 
 msgid "Packets from peers"
-msgstr "Peer-lərdən paketlər"
+msgstr "Tərəfdaşlardan paketlər"
 
 msgid "Packets to peers"
-msgstr "Peer-lərə paketlər"
+msgstr "Tərəfdaşlara paketlər"
 
 msgid "Peer count"
-msgstr "Peer sayı"
+msgstr "Tərəfdaş sayı"
 
 msgid "Primary STUN server"
 msgstr "Əsas STUN serveri"
 
 msgid "Public endpoint"
-msgstr "İctimai ünvan"
+msgstr "İctimai son nöqtə"
 
 msgid "RTT"
 msgstr "RTT"
@@ -139,7 +139,7 @@ msgid "Role must be a single word, up to 64 characters."
 msgstr "Rol 64 simvola qədər bir söz olmalıdır."
 
 msgid "Secondary STUN server"
-msgstr "Köməkçi STUN serveri"
+msgstr "İkinci STUN serveri"
 
 msgid "Server (A)"
 msgstr "Server (A)"
@@ -151,13 +151,13 @@ msgid "Settings"
 msgstr "Tənzimləmələr"
 
 msgid "Shared secret"
-msgstr "Ümumi sirr"
+msgstr "Paylaşılan sirr"
 
 msgid "State"
 msgstr "Vəziyyət"
 
 msgid "Static peer (testing)"
-msgstr "Statik peer (sınaq)"
+msgstr "Sabit tərəfdaş (sınaq)"
 
 msgid "TX packets"
 msgstr "Göndərilən paketlər"
@@ -166,7 +166,7 @@ msgid "Target (server mode)"
 msgstr "Hədəf (server rejimi)"
 
 msgid "UDP hole-punch relay for quicssh (STUN + ntfy.sh rendezvous)."
-msgstr "quicssh üçün UDP hole-punch reləsi (STUN + ntfy.sh rendezvous)."
+msgstr "quicssh üçün UDP hole-punch relay (STUN + ntfy.sh rendezvous)."
 
 msgid "UDP port"
 msgstr "UDP portu"
@@ -175,7 +175,7 @@ msgid "Unable to create socket for metrics request."
 msgstr "Metrik sorğusu üçün soket yaradıla bilmədi."
 
 msgid "Unable to set socket timeout."
-msgstr "Soket üçün fasilə vaxtı təyin edilə bilmədi."
+msgstr "Soket üçün vaxt aşımı təyin edilə bilmədi."
 
 msgid "configured"
 msgstr "təyin edilib"
@@ -184,7 +184,7 @@ msgid "no"
 msgstr "xeyr"
 
 msgid "ntfy server base URL"
-msgstr "ntfy serverinin baz URL-u"
+msgstr "ntfy serverinin URL-u"
 
 msgid "ntfy topic"
 msgstr "ntfy mövzusu"
