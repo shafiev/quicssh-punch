@@ -50,10 +50,12 @@ peer = s:option(Value, "peer", translate("Static peer (testing)"))
 peer.rmempty = true
 
 stun = s:option(Value, "stun", translate("Primary STUN server"))
+stun.default = "stun.l.google.com:19302,stun.rtc.yandex.net:3478,stun.chat.bilibili.com:3478,stun.nextcloud.com:3478,stun.miwifi.com:3478"
 stun.placeholder = "stun.example.com:3478"
 stun.rmempty = true
 
 stun2 = s:option(Value, "stun2", translate("Secondary STUN server"))
+stun2.default = "stun1.l.google.com:19302,stun.sipnet.ru:3478,stun.miwifi.com:3478,stun.douyucdn.cn:18000,stun.telnyx.com:3478"
 stun2.placeholder = "stun2.example.com:3478"
 stun2.rmempty = true
 

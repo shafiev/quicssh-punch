@@ -109,7 +109,9 @@ built-in list: `stun1.l.google.com:19302`, `stun.sipnet.ru:3478`,
 
 To use your own STUN server(s) instead, pass one or more comma-separated
 `host:port` entries via `-stun` / `-stun2` (or the LuCI "Primary/Secondary
-STUN server" fields); setting a flag replaces the built-in list for that role:
+STUN server" fields); setting a flag replaces the built-in list for that role.
+The OpenWrt package ships these lists as the default UCI values so they are
+visible in LuCI; clearing a field falls back to the built-in list.
 
 ```sh
 quicssh-punch -port 44433 -role B -topic punch-fXXXXXXXXXXXXXXXXXX \
