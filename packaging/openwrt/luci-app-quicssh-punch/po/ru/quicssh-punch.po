@@ -92,9 +92,6 @@ msgstr "Узлы ещё не обнаружены."
 msgid "Online"
 msgstr "В сети"
 
-msgid "OpenWrt LuCI settings"
-msgstr "Настройки OpenWrt LuCI"
-
 msgid "Packets from peers"
 msgstr "Пакеты от пиров"
 
@@ -187,6 +184,9 @@ msgstr "настроено"
 
 msgid "no"
 msgstr "нет"
+
+msgid "ntfy server base URL"
+msgstr "Базовый URL ntfy-сервера для rendezvous"
 
 msgid "ntfy topic"
 msgstr "Тема ntfy"

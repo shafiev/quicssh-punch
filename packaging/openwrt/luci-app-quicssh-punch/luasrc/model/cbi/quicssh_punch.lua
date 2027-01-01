@@ -38,6 +38,10 @@ end
 topic = s:option(Value, "topic", translate("ntfy topic"))
 topic.rmempty = true
 
+rendezvous = s:option(Value, "rendezvous", translate("ntfy server base URL"))
+rendezvous.placeholder = "https://ntfy.sh"
+rendezvous.rmempty = true
+
 target = s:option(Value, "target", translate("Target (server mode)"))
 target.placeholder = "127.0.0.1:4433"
 target.rmempty = true

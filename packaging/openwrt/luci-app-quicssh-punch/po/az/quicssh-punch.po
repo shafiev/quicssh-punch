@@ -90,9 +90,6 @@ msgstr "Hələ heç bir qovşaq aşkar edilməyib."
 msgid "Online"
 msgstr "Onlayn"
 
-msgid "OpenWrt LuCI settings"
-msgstr "OpenWrt LuCI tənzimləmələri"
-
 msgid "Packets from peers"
 msgstr "Peer-lərdən paketlər"
 
@@ -185,6 +182,9 @@ msgstr "təyin edilib"
 
 msgid "no"
 msgstr "xeyr"
+
+msgid "ntfy server base URL"
+msgstr "ntfy serverinin baz URL-u"
 
 msgid "ntfy topic"
 msgstr "ntfy mövzusu"

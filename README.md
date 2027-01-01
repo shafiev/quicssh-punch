@@ -1,7 +1,7 @@
 # quicssh-punch
 A tool that punches a UDP hole so you can connect to a device over quicssh when you don't have a public IPv4 address.
 
-Written in Go using only the standard library, with no dependencies, and it uses the free ntfy.sh service for rendezvous.
+Written in Go using only the standard library, with no dependencies, and it uses the free ntfy.sh service for rendezvous. Pass `-rendezvous <url>` to use any other ntfy-compatible server.
 
 Example:
 /usr/local/bin/quicssh-punch -port 44433 -role B -topic punch-fXXXXXXXXXXXXXXXXXX
@@ -64,3 +64,33 @@ docker run -d --network host ghcr.io/shafiev/quicssh-punch:latest \
 ```
 
 Use `--network host` on Linux: the punch must use the host's NAT mapping.
+
+## Alternative ntfy servers
+
+The default rendezvous server is the free [ntfy.sh](https://ntfy.sh/)
+(official, US). Any ntfy server works, so use `-rendezvous <url>` to point at
+another one:
+
+```sh
+quicssh-punch -port 44433 -role B -topic punch-fXXXXXXXXXXXXXXXXXX -rendezvous https://your-ntfy.example.com
+```
+
+Public ntfy servers (from the ntfy project):
+
+| URL | Country |
+| --- | --- |
+| ntfy.sh | US (official) |
+| ntfy.tedomum.fr | France |
+| ntfy.jae.fi | Finland |
+| ntfy.adminforge.de | Germany |
+| ntfy.envs.net | Germany |
+| ntfy.mzte.de | Germany |
+| ntfy.hostux.net | France |
+| ntfy.fossman.de | Germany |
+| notify.utilibre.org | Germany |
+
+Be aware that server operators can log your rendezvous messages, and the
+project cannot guarantee their uptime or availability. Use them at your own
+discretion.
+
+None of the public servers above are hosted in Russia or China.

@@ -15,7 +15,8 @@
 
 - `-port` and `-role` are required (fatal otherwise).
 - `-role A` = server mode (needs `-target <host:port>`); `-role B` = client mode (no `-target`).
-- Flags: `-topic` (ntfy.sh rendezvous), `-peer` (static peer, skips rendezvous, testing),
+- Flags: `-topic` (rendezvous topic on the ntfy server), `-rendezvous` (ntfy server base URL, default https://ntfy.sh),
+  `-peer` (static peer, skips rendezvous, testing),
   `-stun`/`-stun2`, `-relay`, `-secret`, `-metrics` (HTTP JSON at `/metrics`),
   `-tui` (interactive dashboard; q quit, p pause, r relay, a/d peers).
 

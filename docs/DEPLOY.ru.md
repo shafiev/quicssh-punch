@@ -9,7 +9,7 @@
 - Одна сторона — в **server mode** (`-target` указывает на локальный `quicssh`-сервер).
 - Другая сторона — в **client mode** (без `-target`).
 - Одинаковый UDP-порт на обеих сторонах (например, `44433`).
-- Разрешенный исходящий UDP-трафик к STUN и ntfy.sh.
+- Разрешенный исходящий UDP-трафик к STUN и rendezvous-серверу (ntfy.sh по умолчанию).
 
 Пример топика:
 
@@ -263,7 +263,8 @@ docker run -d --network host ghcr.io/shafiev/quicssh-punch:latest \
 
 - `-port`: фиксированный UDP-порт (обязательно).
 - `-role`: имя роли, например `A` или `B` (обязательно).
-- `-topic`: rendezvous-топик ntfy.sh.
+- `-topic`: rendezvous-топик на ntfy-сервере.
+- `-rendezvous`: базовый URL ntfy-сервера для rendezvous (по умолчанию `https://ntfy.sh`; подходит любой ntfy-совместимый сервер).
 - `-target`: локальный `host:port` для релея (server mode).
 - `-peer`: статический адрес пира (тестирование, без rendezvous).
 - `-stun` / `-stun2`: STUN-серверы для обнаружения endpoint и определения типа NAT.

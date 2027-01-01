@@ -9,7 +9,7 @@ This guide covers deploying `quicssh-punch` on Linux, OpenWrt, Docker, macOS, an
 - One side in **server mode** (`-target` points to local `quicssh` server).
 - One side in **client mode** (no `-target`).
 - Same UDP port on both sides (example: `44433`).
-- Outbound UDP allowed to STUN and ntfy.sh.
+- Outbound UDP allowed to STUN and the rendezvous server (ntfy.sh by default).
 
 Example topic:
 
@@ -261,7 +261,8 @@ docker run -d --network host ghcr.io/shafiev/quicssh-punch:latest \
 
 - `-port`: fixed UDP port (required).
 - `-role`: role name, e.g. `A` or `B` (required).
-- `-topic`: ntfy.sh rendezvous topic.
+- `-topic`: rendezvous topic on the ntfy server.
+- `-rendezvous`: ntfy server base URL for rendezvous (default `https://ntfy.sh`; any ntfy-compatible server).
 - `-target`: local `host:port` to relay to (server mode).
 - `-peer`: static peer address (testing, skips rendezvous).
 - `-stun` / `-stun2`: STUN servers for endpoint discovery and NAT detection.

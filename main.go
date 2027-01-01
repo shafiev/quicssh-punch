@@ -31,7 +31,8 @@ const (
 var (
 	port        = flag.Int("port", 0, "fixed UDP port to bind")
 	target      = flag.String("target", "", "local host:port to relay to (server mode); empty = client mode")
-	topic       = flag.String("topic", "", "rendezvous topic on ntfy.sh")
+	topic       = flag.String("topic", "", "rendezvous topic on the ntfy server")
+	rendezvous  = flag.String("rendezvous", "https://ntfy.sh", "ntfy server base URL for rendezvous (any ntfy-compatible server)")
 	role        = flag.String("role", "", "role name, e.g. A or B")
 	peerStatic  = flag.String("peer", "", "static peer IP:port (skips rendezvous, for testing)")
 	stunServer  = flag.String("stun", "stun.l.google.com:19302", "primary STUN server")
@@ -397,7 +398,7 @@ func punchLoop(conn *net.UDPConn) {
 }
 
 func rendezvousLoop() {
-	url := "https://ntfy.sh/" + *topic
+	url := strings.TrimSuffix(*rendezvous, "/") + "/" + *topic
 	hc := &http.Client{
 		Timeout: 10 * time.Second,
 		Transport: &http.Transport{
