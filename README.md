@@ -94,3 +94,58 @@ project cannot guarantee their uptime or availability. Use them at your own
 discretion.
 
 None of the public servers above are hosted in Russia or China.
+
+## Alternative STUN servers
+
+STUN is used only to discover your public endpoint and detect the NAT type;
+the punch itself then runs peer-to-peer. By default quicssh-punch automatically
+falls back through a built-in list of free public STUN servers:
+`stun.l.google.com:19302`, `stun.rtc.yandex.net:3478`,
+`stun.chat.bilibili.com:3478`, `stun.nextcloud.com:3478`,
+`stun.miwifi.com:3478`. The first server that answers is kept; if it stops
+responding, the next one is tried. `-stun2` (NAT detection) has a similar
+built-in list: `stun1.l.google.com:19302`, `stun.sipnet.ru:3478`,
+`stun.miwifi.com:3478`, `stun.douyucdn.cn:18000`, `stun.telnyx.com:3478`.
+
+To use your own STUN server(s) instead, pass one or more comma-separated
+`host:port` entries via `-stun` / `-stun2` (or the LuCI "Primary/Secondary
+STUN server" fields); setting a flag replaces the built-in list for that role:
+
+```sh
+quicssh-punch -port 44433 -role B -topic punch-fXXXXXXXXXXXXXXXXXX \
+  -stun stun.example.com:3478 -stun2 stun2.example.com:3478
+```
+
+In Russia, Google STUN is blocked, and in China Google/Cloudflare STUN do not
+respond; the built-in fallback lists handle both regions automatically. You
+can also pin a regional pair explicitly:
+
+```sh
+# Russia
+quicssh-punch -port 44433 -role B -topic punch-fXXXXXXXXXXXXXXXXXX \
+  -stun stun.rtc.yandex.net:3478 -stun2 stun.sipnet.ru:3478
+
+# China
+quicssh-punch -port 44433 -role B -topic punch-fXXXXXXXXXXXXXXXXXX \
+  -stun stun.chat.bilibili.com:3478 -stun2 stun.miwifi.com:3478
+```
+
+Free public STUN servers:
+
+| URL | Country |
+| --- | --- |
+| stun.rtc.yandex.net:3478 | Russia (Yandex) |
+| stun.sipnet.ru:3478 | Russia (SIPNET) |
+| stun.fitauto.ru:3478 | Russia |
+| stun.nextcloud.com:3478 | Germany (reachable in RU) |
+| stun.telnyx.com:3478 | US (reachable in RU) |
+| stun.chat.bilibili.com:3478 | China (Bilibili) |
+| stun.miwifi.com:3478 | China (Xiaomi) |
+| stun.douyucdn.cn:18000 | China (Douyu; 18002 also works) |
+| stun.cloudflare.com:3478 | Global |
+| stun.voip.blackberry.com:3478 | Global |
+
+Use different hosts for `-stun` and `-stun2`: NAT detection compares the
+mapped endpoint seen by both servers, so two hostnames resolving to the same
+IP (e.g. `stun.sipnet.ru` and `stun.sipnet.net`) will report a cone NAT even
+behind symmetric NAT.

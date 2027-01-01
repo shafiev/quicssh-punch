@@ -35,14 +35,30 @@ var (
 	rendezvous  = flag.String("rendezvous", "https://ntfy.sh", "ntfy server base URL for rendezvous (any ntfy-compatible server)")
 	role        = flag.String("role", "", "role name, e.g. A or B")
 	peerStatic  = flag.String("peer", "", "static peer IP:port (skips rendezvous, for testing)")
-	stunServer  = flag.String("stun", "stun.l.google.com:19302", "primary STUN server")
-	stunServer2 = flag.String("stun2", "stun1.l.google.com:19302", "secondary STUN server for NAT-type detection")
+	stunServer  = flag.String("stun", "", "STUN server(s), comma-separated; empty uses built-in public fallback list")
+	stunServer2 = flag.String("stun2", "", "secondary STUN server(s) for NAT-type detection, comma-separated; empty uses built-in list")
 	relay       = flag.String("relay", "", "relay address used when direct punch stalls")
 	secret      = flag.String("secret", "", "shared secret for rendezvous auth and punch obfuscation")
 	metricsAddr = flag.String("metrics", "", "HTTP listen address for health/metrics (empty disables)")
 	tuiMode     = flag.Bool("tui", false, "full-screen terminal dashboard for control and status")
 	allowDup    = flag.Bool("allow-duplicate-role", false, "start even if another endpoint last announced this -role")
 )
+
+var defaultSTUNServers = []string{
+	"stun.l.google.com:19302",
+	"stun.rtc.yandex.net:3478",
+	"stun.chat.bilibili.com:3478",
+	"stun.nextcloud.com:3478",
+	"stun.miwifi.com:3478",
+}
+
+var defaultSTUN2Servers = []string{
+	"stun1.l.google.com:19302",
+	"stun.sipnet.ru:3478",
+	"stun.miwifi.com:3478",
+	"stun.douyucdn.cn:18000",
+	"stun.telnyx.com:3478",
+}
 
 // punchMagic is derived from secret when set, otherwise the legacy value.
 var punchMagic = "PUN0"
@@ -58,9 +74,10 @@ var curPeer atomic.Value       // latest known peer endpoint (mirrors peerEp)
 var effectiveRole atomic.Value // role actually used, after duplicate-role renaming
 
 var (
-	selfEp     atomic.Value // our public endpoint as ip:port
-	peerEp     atomic.Value // latest known peer endpoint
-	clientAddr atomic.Value // address of the local quicssh side
+	selfEp        atomic.Value // our public endpoint as ip:port
+	peerEp        atomic.Value // latest known peer endpoint
+	clientAddr    atomic.Value // address of the local quicssh side
+	lastStunReply atomic.Int64 // unix nanos of the latest STUN binding response
 )
 
 type endpoint struct {
@@ -178,6 +195,7 @@ func main() {
 
 		if isSTUN(pkt) {
 			if ep := parseSTUN(pkt); ep != nil {
+				lastStunReply.Store(time.Now().UnixNano())
 				s := ep.String()
 				if old, _ := selfEp.Load().(string); old != s {
 					log.Printf("public endpoint %s", s)
@@ -239,22 +257,59 @@ func main() {
 	}
 }
 
-func stunLoop(conn *net.UDPConn) {
-	raddr, err := net.ResolveUDPAddr("udp", *stunServer)
-	if err != nil {
-		log.Fatal(err)
+func parseSTUNServers(s string, fallback []string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
 	}
+	if len(out) == 0 {
+		out = append(out, fallback...)
+	}
+	return out
+}
+
+func stunLoop(conn *net.UDPConn) {
+	servers := parseSTUNServers(*stunServer, defaultSTUNServers)
+	const replyWait = 2 * time.Second
+	const probeGap = 20 * time.Second
+	idx := 0
+	var raddr *net.UDPAddr
 	for {
+		if raddr == nil {
+			addr, err := net.ResolveUDPAddr("udp", servers[idx])
+			if err != nil {
+				log.Printf("stun resolve %s: %v", servers[idx], err)
+				idx = (idx + 1) % len(servers)
+				time.Sleep(time.Second)
+				continue
+			}
+			raddr = addr
+		}
 		req := make([]byte, 20)
 		binary.BigEndian.PutUint16(req[0:], 0x0001) // binding request
 		binary.BigEndian.PutUint32(req[4:], stunMagic)
 		rand.Read(req[8:])
+		sent := time.Now().UnixNano()
 		if _, err := conn.WriteToUDP(req, raddr); err != nil {
-			log.Print(err)
+			log.Printf("stun send %s: %v", servers[idx], err)
+			raddr = nil
+			idx = (idx + 1) % len(servers)
+			time.Sleep(time.Second)
+			continue
 		}
-		time.Sleep(20 * time.Second)
+		time.Sleep(replyWait)
+		if lastStunReply.Load() < sent {
+			raddr = nil
+			idx = (idx + 1) % len(servers)
+			continue
+		}
+		time.Sleep(probeGap - replyWait)
 	}
 }
+
+var stunProbeTimeout = 2 * time.Second
 
 func stunProbe(server string) (*endpoint, error) {
 	raddr, err := net.ResolveUDPAddr("udp", server)
@@ -273,7 +328,7 @@ func stunProbe(server string) (*endpoint, error) {
 	if _, err := conn.WriteToUDP(req, raddr); err != nil {
 		return nil, err
 	}
-	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	conn.SetReadDeadline(time.Now().Add(stunProbeTimeout))
 	buf := make([]byte, 2000)
 	n, _, err := conn.ReadFromUDP(buf)
 	if err != nil {
@@ -289,6 +344,21 @@ func stunProbe(server string) (*endpoint, error) {
 	return ep, nil
 }
 
+func stunProbeAny(servers []string) (*endpoint, error) {
+	var lastErr error
+	for _, server := range servers {
+		ep, err := stunProbe(server)
+		if err == nil {
+			return ep, nil
+		}
+		lastErr = err
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("no stun servers configured")
+	}
+	return nil, lastErr
+}
+
 func detectNAT() {
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -302,7 +372,7 @@ func detectNAT() {
 		natType.Store("unknown")
 		return
 	}
-	sec, err := stunProbe(*stunServer2)
+	sec, err := stunProbeAny(parseSTUNServers(*stunServer2, defaultSTUN2Servers))
 	if err != nil {
 		log.Printf("nat detect: %v", err)
 		natType.Store("unknown")

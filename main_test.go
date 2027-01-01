@@ -64,6 +64,57 @@ func TestParseSTUN(t *testing.T) {
 	}
 }
 
+func TestParseSTUNServers(t *testing.T) {
+	fallback := []string{"a:1", "b:2"}
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"", "a:1,b:2"},
+		{"  ", "a:1,b:2"},
+		{"x:3", "x:3"},
+		{" x:3 , , y:4 ", "x:3,y:4"},
+	}
+	for _, tc := range cases {
+		got := strings.Join(parseSTUNServers(tc.in, fallback), ",")
+		if got != tc.want {
+			t.Fatalf("parseSTUNServers(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestSTUNProbeAnyFallsBack(t *testing.T) {
+	old := stunProbeTimeout
+	stunProbeTimeout = 150 * time.Millisecond
+	defer func() { stunProbeTimeout = old }()
+
+	silent, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+
+	good, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer good.Close()
+	go func() {
+		buf := make([]byte, 256)
+		if n, addr, err := good.ReadFromUDP(buf); err == nil && n >= 20 {
+			good.WriteToUDP(makeSTUN(0x0020, 4242, net.IPv4(203, 0, 113, 8), true), addr)
+		}
+	}()
+
+	ep, err := stunProbeAny([]string{silent.LocalAddr().String(), good.LocalAddr().String()})
+	if err != nil {
+		t.Fatalf("stunProbeAny: %v", err)
+	}
+	if ep.ip != "203.0.113.8" || ep.port != 4242 {
+		t.Fatalf("got %+v", ep)
+	}
+}
+
 func TestIsLocal(t *testing.T) {
 	cases := []struct {
 		ip   string

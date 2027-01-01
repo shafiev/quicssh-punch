@@ -50,8 +50,10 @@ The package also adds **Services → quicssh-punch → All nodes** in LuCI. The
 page reads the local `/metrics` JSON endpoint (configured by the UCI `metrics`
 option, default `127.0.0.1:9090`) and lists every known node with state,
 endpoint, RTT, RX/TX counters and last-seen ages. The init script passes all
-UCI options (`stun`, `stun2`, `relay`, `secret`, `metrics`, `target`, `peer`)
-to `quicssh-punch`. Configure the role and connection on the
+UCI options (`topic`, `rendezvous`, `stun`, `stun2`, `relay`, `secret`,
+`metrics`, `target`, `peer`) to `quicssh-punch`. `stun`/`stun2` accept
+comma-separated servers; leave them empty to use the built-in public fallback
+list, or set your own `host:port` entries. Configure the role and connection on the
 [LuCI settings page](https://10.144.1.1/cgi-bin/luci/admin/services/quicssh_punch/settings);
 the role field accepts a custom role name in addition to `A` and `B`.
 

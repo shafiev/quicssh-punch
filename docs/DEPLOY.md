@@ -265,7 +265,7 @@ docker run -d --network host ghcr.io/shafiev/quicssh-punch:latest \
 - `-rendezvous`: ntfy server base URL for rendezvous (default `https://ntfy.sh`; any ntfy-compatible server).
 - `-target`: local `host:port` to relay to (server mode).
 - `-peer`: static peer address (testing, skips rendezvous).
-- `-stun` / `-stun2`: STUN servers for endpoint discovery and NAT detection.
+- `-stun` / `-stun2`: comma-separated STUN servers for endpoint discovery and NAT detection, tried with automatic failover; empty uses built-in public lists, set your own host:port entries to override (see README "Alternative STUN servers").
 - `-relay`: fallback relay address when direct punch stalls.
 - `-secret`: shared secret for rendezvous auth and punch obfuscation.
 - `-metrics`: HTTP listen address for health/metrics JSON.

@@ -50,10 +50,12 @@ peer = s:option(Value, "peer", translate("Static peer (testing)"))
 peer.rmempty = true
 
 stun = s:option(Value, "stun", translate("Primary STUN server"))
-stun.default = "stun.l.google.com:19302"
+stun.placeholder = "stun.example.com:3478"
+stun.rmempty = true
 
 stun2 = s:option(Value, "stun2", translate("Secondary STUN server"))
-stun2.default = "stun1.l.google.com:19302"
+stun2.placeholder = "stun2.example.com:3478"
+stun2.rmempty = true
 
 relay = s:option(Value, "relay", translate("Relay fallback address"))
 relay.rmempty = true
