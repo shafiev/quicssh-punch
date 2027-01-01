@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-01
+
+### Added
+- `-rendezvous <url>` flag and OpenWrt/LuCI `rendezvous` option to use alternative ntfy-compatible rendezvous servers (default `https://ntfy.sh`), with README guidance for public servers and Russia/China
+- Automatic multi-STUN fallback: `-stun` and `-stun2` accept comma-separated lists and default to built-in public STUN servers covering Russia, China and global networks; custom STUN servers override the built-in lists
+- LuCI settings fields for rendezvous and custom/empty STUN servers (empty uses the built-in fallback list)
+- Docs: alternative STUN server table and Russia/China configuration examples
+
+### Changed
+- Removed the duplicate hardcoded "OpenWrt LuCI settings" button from the LuCI All nodes page
+- OpenWrt default config leaves STUN options empty so built-in fallback lists are used
+- Azerbaijani translations updated (`ntfy serverinin URL-u`) and aligned with GNOME/Chrome terminology
+
+### Fixed
+- STUN loop no longer exits on an unresolvable STUN hostname and fails over to the next configured server
+
 ## [1.1.0] - 2026-12-31
 
 ### Added
