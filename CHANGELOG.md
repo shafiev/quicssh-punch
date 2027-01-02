@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2027-01-02
+
 ### Added
 - Automatic release workflow for pushes to `main`: bumps the patch version (`VERSION`, OpenWrt package metadata, `CHANGELOG.md`), tags `vX.Y.Z`, and attaches the cross-platform executables to a GitHub Release
 - L3 VPN/TUN mode (`-vpn`, `-vpn-addr`, `-vpn-routes`, `-vpn-peer`, `-vpn-tun`, `-vpn-mtu`, `-vpn-plain`) over the punched UDP socket
