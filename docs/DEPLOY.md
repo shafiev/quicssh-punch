@@ -264,7 +264,7 @@ sudo quicssh-punch -port 44433 -role A -topic punch-XXXX \
   -vpn -vpn-addr 10.250.0.1/24
 ```
 
-The gateway forwards traffic for its LAN/ZeroTier/WAN only if IP forwarding is
+The gateway forwards traffic for its LAN/WAN only if IP forwarding is
 enabled (default on OpenWrt) and the firewall allows `qsvpn0`; the OpenWrt
 package handles this (below). If the gateway has existing routes to a client's
 remote subnets, leave `-vpn-routes` empty on the gateway.
@@ -356,10 +356,10 @@ Set it on the client when the punched endpoint is unreachable from that client:
 two devices behind the same NAT without hairpin, a blocked public path, or a
 topology where the gateway is reachable only via another interface. Use the
 gateway's reachable IP address and its `quicssh-punch` UDP port — for example
-`192.168.1.2:44433` on the same LAN, or a direct ZeroTier/LAN address. Leave it
+`192.168.1.2:44433` on the same LAN, or a direct reachable LAN address. Leave it
 empty on the gateway and in normal setups (the gateway already learns return
 mappings). Prefer a direct LAN/L2 path when devices are co-located: in testing
-a relayed ZeroTier path added ~150 ms, while the direct LAN path was ~1–5 ms.
+a relayed path added ~150 ms, while the direct LAN path was ~1–5 ms.
 Update the value if the gateway's address changes. This is an address override,
 not extra encryption: `-secret` must still be shared and protected.
 
@@ -398,7 +398,7 @@ fields are in `/metrics` as `mode`, `vpn_mode`, `vpn_interface`, `vpn_addr`,
 ### Step-by-step deployment checklist
 
 Back up `/etc/config/quicssh-punch` and firewall config before changing a live
-router, and keep a second access path (ZeroTier/LAN/console) in case a firewall
+router, and keep a second access path (LAN/console) in case a firewall
 reload drops SSH. Never paste the shared secret into logs, tickets or commits.
 
 **A. Routed L3 VPN (gateway + clients)**
@@ -438,8 +438,8 @@ reload drops SSH. Never paste the shared secret into logs, tickets or commits.
    If the punched public endpoint is unreachable from the client (two devices
    behind the same NAT without hairpin, blocked public path), set `vpn_peer` on
    the client to the gateway's reachable `IP:port` (for example the LAN address
-   `192.168.1.2:44433` or a direct ZeroTier address). Leave `vpn_peer` empty on
-   the gateway. **Pitfall:** a relayed ZeroTier path works but can add ~150 ms;
+   `192.168.1.2:44433` or a direct reachable address). Leave `vpn_peer` empty on
+   the gateway. **Pitfall:** a relayed path works but can add ~150 ms;
    measure latency and prefer a direct LAN path when co-located.
 4. **Firewall and forwarding.** On OpenWrt, `/etc/uci-defaults/99-quicssh-punch-vpn`
    creates the `qsvpn` zone with `qsvpn -> lan` and `qsvpn -> wan` forwarding,
@@ -519,14 +519,14 @@ reload drops SSH. Never paste the shared secret into logs, tickets or commits.
    show `vpn_mode="l2"`, `vpn_l2=true`, `vpn_bridge="brl2"` and rising
    `vpn_rx/tx` counters. Use `tcpdump` or `bridge fdb` if frames are missing.
 5. **Benchmark and clean up.** Measure baseline underlay latency/throughput,
-   then the L2 tunnel, then any overlay (e.g. ZeroTier) with the same endpoints,
+   then the L2 tunnel, then any overlay network with the same endpoints,
    direction and packet sizes; run several repetitions and report median, and
    note whether the overlay path is direct or relayed. For a temporary test,
    stop the test process, delete the temporary TAP/bridge (`ip link del`), and
    confirm the production L3 interface, `vpn_peer` and firewall rules are
    unchanged.
 
-### Network changes and fallback
+### Network changes and reliable connectivity
 
 - **Unique roles:** give each device a unique `-role` so peer selection and
   metrics are unambiguous. Duplicate roles trigger warnings and generated names
@@ -535,20 +535,20 @@ reload drops SSH. Never paste the shared secret into logs, tickets or commits.
   mapping, restart `quicssh-punch` so it re-learns STUN/rendezvous state, then
   send a packet from the client first. Old NAT mappings and announcements can
   stay cached for a while.
-- **Blocked rendezvous:** if `ntfy.sh` times out from the local network
-  (`rv get: context deadline exceeded` in the log), run a reachable
-  ntfy-compatible server and set `-rendezvous <url>` on both ends, or use a
-  static peer.
-- **Static fallback:** `-peer <ip:port>` skips rendezvous and sends the SSH
-  relay/VPN path directly to that address. A ZeroTier/WireGuard/LAN address of
-  the gateway works when the public path is blocked or punching fails (make
-  sure the address and UDP port are reachable from the client). Remove `-peer`
-  to return to rendezvous mode.
+- **Blocked rendezvous:** if `ntfy.sh` times out from either network
+  (`rv get: context deadline exceeded` in the log), set `-rendezvous <url>` on
+  all devices to an ntfy-compatible server reachable from both sides (see the
+  public server list in `README.md`, or run your own).
+- **Symmetric / restrictive NAT:** direct hole punching needs a usable UDP path
+  on both ends. Keep servers and gateways on networks with cone NAT, enable
+  UPnP/NAT-PMP or forward the UDP port, and avoid switching unstable Wi-Fi
+  networks during sessions. If one side is behind symmetric NAT, restarting the
+  service does not fix punching; move that endpoint to a cone-NAT network or a
+  network with a reachable UDP endpoint. Do not use a static `-peer` or ZeroTier
+  overlay as a substitute for fixing the UDP path.
 - **Check liveness:** in `/metrics` or LuCI **All nodes**, watch `peer`,
   `last_peer_packet`, `using_relay` and `vpn_rx_pkts`/`vpn_tx_pkts`. Repeated
-  `no packets from peer ...` warnings mean the path, not SSH, is broken. If the
-  network cannot do UDP punching at all, keep a stable overlay/relay path as
-  fallback rather than relying on public rendezvous alone.
+  `no packets from peer ...` warnings mean the path, not SSH, is broken.
 
 ### Security / performance
 
@@ -568,7 +568,7 @@ reduces packet count, while larger values risk fragmentation/drops.
   L2 TAP (Ethernet/broadcast/multicast/bridging) on Linux/OpenWrt: no separate
   port, daemon or account, and the SSH relay keeps working simultaneously.
 - Reuses NAT traversal; works behind NAT/CGNAT when UDP punching succeeds, and
-  the gateway can forward clients to its LAN/ZeroTier/WAN.
+  the gateway can forward clients to its LAN/WAN.
 - AES-256-GCM authenticated encryption from `-secret`; `-vpn-plain` is optional
   for weak CPUs or saturated links (insecure).
 - Single stdlib-only binary; cross-compiles to router/laptop/macOS/Windows
