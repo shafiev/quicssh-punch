@@ -819,6 +819,43 @@ func TestVPNL2Targets(t *testing.T) {
 	}
 }
 
+type testVPNDev struct{ name string }
+
+func (d testVPNDev) ReadPacket([]byte) (int, error)    { return 0, nil }
+func (d testVPNDev) WritePacket(p []byte) (int, error) { return len(p), nil }
+func (d testVPNDev) Close() error                      { return nil }
+func (d testVPNDev) Name() string                      { return d.name }
+
+func TestVPNModeAndStats(t *testing.T) {
+	oldActive := activeVPN
+	oldAddr, oldBridge, oldRoutes, oldPeer, oldMTU, oldL2 := *vpnAddr, *vpnBridge, *vpnRoutes, *vpnPeer, *vpnMTU, *vpnL2
+	defer func() {
+		activeVPN = oldActive
+		*vpnAddr, *vpnBridge, *vpnRoutes, *vpnPeer, *vpnMTU, *vpnL2 = oldAddr, oldBridge, oldRoutes, oldPeer, oldMTU, oldL2
+	}()
+	activeVPN = nil
+	if serviceMode() != "ssh" || vpnModeName() != "off" {
+		t.Fatalf("disabled mode = %q/%q", serviceMode(), vpnModeName())
+	}
+	*vpnAddr, *vpnBridge, *vpnRoutes, *vpnPeer, *vpnMTU, *vpnL2 = "", "br-lan", "192.168.1.0/24,192.168.2.0/24", "192.168.1.2:44433", 1400, true
+	st := &vpnState{dev: testVPNDev{name: "qvtap0"}, peer: "192.168.1.2:44433", l2: true}
+	activeVPN = st
+	if serviceMode() != "vpn" || vpnModeName() != "l2" {
+		t.Fatalf("vpn mode = %q/%q", serviceMode(), vpnModeName())
+	}
+	snap := st.stats()
+	if snap["interface"] != "qvtap0" || snap["bridge"] != "br-lan" || snap["mtu"] != 1400 || snap["peer"] != "192.168.1.2:44433" || snap["l2"] != true {
+		t.Fatalf("stats = %#v", snap)
+	}
+	if routes, ok := snap["routes"].([]string); !ok || len(routes) != 2 || routes[0] != "192.168.1.0/24" {
+		t.Fatalf("stats routes = %#v", snap["routes"])
+	}
+	*vpnL2 = false
+	if vpnModeName() != "l3" {
+		t.Fatalf("l3 mode = %q", vpnModeName())
+	}
+}
+
 func TestParseCSVListAndTunnelGateway(t *testing.T) {
 	got := strings.Join(parseCSVList(" 10.144.0.0/16 , , 192.168.88.0/24 "), ",")
 	if got != "10.144.0.0/16,192.168.88.0/24" {

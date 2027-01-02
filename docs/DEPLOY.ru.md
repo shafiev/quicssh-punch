@@ -323,12 +323,31 @@ unicast рассылаются всем изученным L2-пирам. Кли
 Мостовое объединение объединяет broadcast-домены: используйте непересекающиеся
 подсети, продумайте DHCP/DNS и избегайте петель и нескольких шлюзов. При
 мостовом режиме в OpenWrt зона firewall `qsvpn` не используется (TAP входит в
-мост/LAN-зону), а `/etc/uci-defaults/99-quicssh-punch-vpn` не создаёт её при
-новой установке. Если переводите установленный L3 на мостовой L2, удалите
-`firewall.qsvpn`, `firewall.qsvpn_lan`, `firewall.qsvpn_wan` и перезагрузите
-firewall; правило nft `qsvpn_masq` совпадает только с трафиком, входящим в
-`qsvpn0`, и не влияет на мостовой трафик. macOS и Windows поддерживают только
-L3 TUN.
+мост/LAN-зону), а `/etc/uci-defaults/99-quicssh-punch-vpn` не создаёт её, если
+во время запуска скрипта заданы `vpn_l2=1` и `vpn_bridge`. Если переводите
+установленный L3 на мостовой L2, удалите `firewall.qsvpn`,
+`firewall.qsvpn_lan`, `firewall.qsvpn_wan` и перезагрузите firewall; правило nft
+`qsvpn_masq` совпадает только с трафиком, входящим в `qsvpn0`, и не влияет на
+мостовой трафик. macOS и Windows поддерживают только L3 TUN.
+
+Рекомендации для L2-моста:
+
+- Предпочитайте L3 TUN, если не нужен именно L2 (одна подсеть, DHCP/DNS/avahi/
+  WOL или не-IP протоколы).
+- Подключайте TAP к выделенному изолированному мосту или отдельной VLAN, но не
+  к WAN-интерфейсу; L3-зоны firewall не фильтруют мостовой трафик так же.
+- Используйте непересекающиеся подсети/IP и один DHCP-сервер/шлюз на
+  broadcast-домен; не соединяйте мостом площадки с одинаковой LAN-подсетью или
+  IP роутера.
+- Держите L2-домен небольшим: broadcast/multicast/неизвестный unicast
+  рассылается всем изученным пирам и может насытить медленный канал.
+- Согласуйте MTU на обоих концах (`-vpn-mtu 1400` для пути 1500 или MTU моста);
+  в L2 нет PMTU discovery, поэтому слишком большие кадры теряются или
+  фрагментируются.
+- Избегайте петель; включайте STP на мостах с резервными путями и следите за
+  `vpn_rx_*`, `vpn_tx_*`, `vpn_dropped` и счётчиками интерфейсов.
+- Задавайте прямой низколатентный `-vpn-peer` (LAN/прямой overlay), если
+  пробитый endpoint недоступен: relay-пути увеличивают задержку.
 
 ### VPN-шлюз/пир (необязательно)
 
@@ -377,6 +396,149 @@ uci commit quicssh-punch
 выходящего из `qsvpn0`). При смене подсети туннеля обновите исходный CIDR в
 этом `.nft`-файле и перезагрузите firewall. Скрипт также отключает IPv4
 `send_redirects` для корректной работы маршрутизации между туннельными пирами.
+Страница LuCI **All nodes** показывает `mode`, `vpn_mode`, `vpn_interface`,
+`vpn_addr`, `vpn_bridge`, `vpn_peer`, `vpn_mtu`, `vpn_routes`, шифрование,
+счётчики и потери; те же поля есть в `/metrics`: `mode`, `vpn_mode`,
+`vpn_interface`, `vpn_addr`, `vpn_bridge`, `vpn_peer`, `vpn_mtu`, `vpn_routes`,
+`vpn_l2`, `vpn_plain`, `vpn_rx_*`/`vpn_tx_*`/`vpn_dropped`.
+
+### Пошаговая инструкция по развертыванию
+
+Перед изменением рабочего роутера сделайте резервную копию
+`/etc/config/quicssh-punch` и настроек firewall и держите второй путь доступа
+(ZeroTier/LAN/консоль) на случай, если перезагрузка firewall оборвёт SSH.
+Никогда не выводите общий секрет в логи, тикеты или коммиты.
+
+**A. Маршрутизируемый L3 VPN (шлюз + клиенты)**
+
+1. **Спланируйте адреса и установите ПО.** Установите пакет или скопируйте
+   бинарник/init-скрипты на оба узла. Выберите один шлюз (`-role A`, обычно
+   OpenWrt-роутер с доступом в LAN) и уникальные IPv4-адреса туннеля в одной
+   подсети: `10.250.0.1/24` шлюз, `10.250.0.2/24`, `10.250.0.3/24`, ... клиенты.
+   На обоих концах должны совпадать `-secret` и топик; для VPN нужны
+   root/`CAP_NET_ADMIN` и `/dev/net/tun` (в systemd добавьте
+   `AmbientCapabilities=CAP_NET_ADMIN`; в Linux установите `iproute2`).
+2. **Настройте шлюз** (OpenWrt UCI):
+
+   ```sh
+   uci set quicssh-punch.main.mode='vpn'
+   uci set quicssh-punch.main.vpn_addr='10.250.0.1/24'
+   uci set quicssh-punch.main.vpn_routes=''
+   uci set quicssh-punch.main.vpn_plain='0'
+   uci commit quicssh-punch
+   /etc/init.d/quicssh-punch restart
+   ```
+
+   Проверьте `/etc/init.d/quicssh-punch status`, `ip -br addr show qsvpn0` и
+   `logread | grep 'vpn:'` (ожидается `l2=false`, `encrypted=true`).
+   Оставляйте `vpn_routes` пустым на шлюзе, если у него уже есть маршруты в
+   свою LAN.
+3. **Настройте клиент** с собственным уникальным `vpn_addr` и только нужными
+   удалёнными CIDR:
+
+   ```sh
+   uci set quicssh-punch.main.mode='vpn'
+   uci set quicssh-punch.main.vpn_addr='10.250.0.2/24'
+   uci set quicssh-punch.main.vpn_routes='192.168.88.0/24'
+   uci commit quicssh-punch
+   /etc/init.d/quicssh-punch restart
+   ```
+
+   Если пробитый публичный endpoint с клиента недоступен (два устройства за
+   одним NAT без hairpin, закрытый публичный путь), задайте на клиенте
+   `vpn_peer` — достижимый `IP:port` шлюза (например LAN-адрес
+   `192.168.1.2:44433` или прямой адрес ZeroTier). На шлюзе `vpn_peer`
+   оставляйте пустым. **Подводный камень:** relay-путь через ZeroTier работает,
+   но может добавить ~150 мс; измеряйте задержку и предпочитайте прямой LAN-путь,
+   когда устройства рядом.
+4. **Firewall и forwarding.** В OpenWrt
+   `/etc/uci-defaults/99-quicssh-punch-vpn` создаёт зону `qsvpn` с forwarding
+   `qsvpn -> lan` и `qsvpn -> wan`, а `/etc/nftables.d/20-quicssh-punch-vpn.nft`
+   включает masquerade для `10.250.0.0/24`, выходящего из `qsvpn0`. После
+   ручного копирования файлов один раз запустите uci-defaults и проверьте
+   конфигурацию до перезагрузки firewall:
+
+   ```sh
+   fw4 print > /tmp/fw4-preview.nft
+   nft -c -f /tmp/fw4-preview.nft
+   /etc/init.d/firewall reload
+   nft list chain inet fw4 qsvpn_masq
+   sysctl net.ipv4.ip_forward
+   ```
+
+   **Подводные камни:** при смене подсети туннеля обновите исходный CIDR в
+   `20-quicssh-punch-vpn.nft`; некорректный nft-файл ломает `firewall reload`;
+   init-скрипт выставляет `sysctl net.ipv4.conf.all/default.send_redirects=0`,
+   чтобы избежать ICMP redirect между туннельными пирами (в Linux без OpenWrt
+   задайте вручную при необходимости).
+5. **Проверка и обучение шлюза.** С клиента сначала пропингуйте туннельный IP
+   шлюза (`ping -I qsvpn0 10.250.0.1`), затем хост за шлюзом и обратное
+   направление. **Подводный камень:** шлюз узнаёт соответствие
+   внутренний IP клиента -> UDP endpoint только после первого VPN-пакета от
+   клиента; после перезапуска шлюза повторите ping с клиента до проверки
+   ответов клиенту/удалённой LAN. `vpn_dropped` может считать случайные
+   IPv6 link-local пакеты до настройки IPv6 — это нормально.
+6. **Статус и метрики.** Откройте LuCI **Services -> quicssh-punch -> All
+   nodes** или запросите метрики (`curl http://127.0.0.1:9090/metrics`).
+   Ожидается `mode="vpn"`, `vpn_mode="l3"`, `vpn_enabled=true`, совпадающие
+   `vpn_interface`/`vpn_addr`/`vpn_mtu` и растущие `vpn_rx_pkts`/`vpn_tx_pkts`.
+   Убедитесь, что SSH-ретрансляция `ssh openwrt-punch` продолжает работать.
+
+**B. Мостовой L2 TAP (Linux/OpenWrt на обоих концах)**
+
+1. **Убедитесь, что L2 действительно нужен.** Предпочитайте L3, если не нужны
+   функции Ethernet на одном уровне L2 (DHCP/DNS/avahi/WOL/не-IP протоколы).
+   Оба конца должны быть Linux или OpenWrt; macOS и Windows поддерживают
+   только L3. Используйте выделенный изолированный мост или VLAN, но не
+   WAN-интерфейс; планируйте непересекающиеся подсети/IP и один
+   DHCP-сервер/шлюз на broadcast-домен.
+2. **Создайте или выберите мост на обоих роутерах.** Для изолированного теста
+   (не затрагивает рабочий L3-сервис) создайте временный мост и используйте
+   отдельные тестовые порты/имена TAP:
+
+   ```sh
+   ip link add brl2 type bridge
+   ip link set brl2 mtu 1400
+   ip addr add 10.251.0.1/24 dev brl2   # .2/24 на другом роутере
+   ip link set brl2 up
+   ```
+
+   Для рабочего L2-канала подключайте TAP к мосту изолированной LAN/VLAN; при
+   наличии резервных путей включите STP/защиту от петель.
+3. **Включите L2 TAP в UCI/LuCI на обоих концах:**
+
+   ```sh
+   uci set quicssh-punch.main.mode='vpn'
+   uci set quicssh-punch.main.vpn_l2='1'
+   uci set quicssh-punch.main.vpn_bridge='brl2'   # или ваш изолированный LAN-мост
+   uci delete quicssh-punch.main.vpn_addr         # необязательно при мосте
+   uci set quicssh-punch.main.vpn_mtu='1400'
+   uci commit quicssh-punch
+   /etc/init.d/quicssh-punch restart
+   ```
+
+   Проверьте, что `ip -d link show qvtap0` (или `qsvpn0`) показывает
+   `master brl2` и `tun type tap`, а лог — `l2=true bridge="brl2"`.
+   **Подводные камни:** `vpn_l2` нужно включить на обоих концах; мост площадок
+   с одинаковой LAN-подсетью или IP роутера ломает маршрутизацию; в L2 нет
+   PMTU discovery, поэтому несовпадающий MTU теряет большие кадры;
+   broadcast/multicast/неизвестный unicast рассылается всем изученным пирам и
+   может насытить медленный канал. При переводе установленного L3 на мостовой
+   TAP удалите `firewall.qsvpn`, `firewall.qsvpn_lan`, `firewall.qsvpn_wan` и
+   перезагрузите firewall; правило `qsvpn_masq` не влияет на мостовой трафик.
+4. **Проверьте L2-связность.** Пропингуйте IP моста/туннеля в обе стороны
+   (`ping -I brl2 -c 5 10.251.0.2` и обратно), проверьте большой пакет
+   (`ping -I brl2 -s 1372 -c 3 10.251.0.2` для MTU 1400) и убедитесь, что
+   метрики показывают `vpn_mode="l2"`, `vpn_l2=true`, `vpn_bridge="brl2"` и
+   растущие счётчики `vpn_rx/tx`. При пропаже кадров используйте `tcpdump` или
+   `bridge fdb`.
+5. **Бенчмарк и уборка.** Измерьте базовую задержку/пропускную способность
+   underlay, затем L2-туннеля, затем overlay (например ZeroTier) с теми же
+   адресами, направлением и размерами пакетов; сделайте несколько повторов и
+   сообщите медиану, отметив, идёт ли overlay-путь напрямую или через relay.
+   Для временного теста остановите тестовый процесс, удалите временный TAP/мост
+   (`ip link del`) и убедитесь, что рабочий L3-интерфейс, `vpn_peer` и правила
+   firewall не изменились.
 
 ### Безопасность и производительность
 

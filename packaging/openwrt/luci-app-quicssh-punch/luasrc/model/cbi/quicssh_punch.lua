@@ -44,13 +44,19 @@ mode.description = translate("VPN mode creates a TUN interface, carries IP packe
 
 vpn_addr = s:option(Value, "vpn_addr", translate("VPN tunnel address (CIDR)"))
 vpn_addr.placeholder = "10.250.0.1/24"
-vpn_addr.rmempty = false
-vpn_addr.description = translate("Unique tunnel IPv4 address per device: server 10.250.0.1/24, clients 10.250.0.2/24, 10.250.0.3/24, ...")
+vpn_addr.rmempty = true
+vpn_addr.description = translate("Unique tunnel IPv4 address per device: server 10.250.0.1/24, clients 10.250.0.2/24, 10.250.0.3/24, ... Optional when L2 TAP is attached to a bridge; leave empty if bridging.")
 vpn_addr.validate = function(self, value)
+	if value == nil then
+		return ""
+	end
 	if type(value) ~= "string" then
 		return nil, translate("VPN tunnel address is required.")
 	end
 	value = value:match("^%s*(.-)%s*$")
+	if value == "" then
+		return ""
+	end
 	if not value:match("^%d+%.%d+%.%d+%.%d+/%d+$") then
 		return nil, translate("Enter an IPv4 CIDR such as 10.250.0.1/24.")
 	end

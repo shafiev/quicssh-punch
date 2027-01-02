@@ -454,15 +454,41 @@ func (v *vpnState) l2Targets(pkt []byte) []string {
 	return nil
 }
 
+func serviceMode() string {
+	if activeVPN == nil {
+		return "ssh"
+	}
+	return "vpn"
+}
+
+func vpnModeName() string {
+	if activeVPN == nil {
+		return "off"
+	}
+	if *vpnL2 {
+		return "l2"
+	}
+	return "l3"
+}
+
 func (v *vpnState) stats() map[string]any {
+	routes := parseCSVList(*vpnRoutes)
+	if routes == nil {
+		routes = []string{}
+	}
 	return map[string]any{
-		"addr":     *vpnAddr,
-		"plain":    *vpnPlain,
-		"l2":       *vpnL2,
-		"rx_pkts":  v.rxPkts.Load(),
-		"tx_pkts":  v.txPkts.Load(),
-		"rx_bytes": v.rxBytes.Load(),
-		"tx_bytes": v.txBytes.Load(),
-		"dropped":  v.dropped.Load(),
+		"interface": v.dev.Name(),
+		"addr":      *vpnAddr,
+		"bridge":    strings.TrimSpace(*vpnBridge),
+		"mtu":       *vpnMTU,
+		"routes":    routes,
+		"peer":      v.peer,
+		"plain":     *vpnPlain,
+		"l2":        *vpnL2,
+		"rx_pkts":   v.rxPkts.Load(),
+		"tx_pkts":   v.txPkts.Load(),
+		"rx_bytes":  v.rxBytes.Load(),
+		"tx_bytes":  v.txBytes.Load(),
+		"dropped":   v.dropped.Load(),
 	}
 }

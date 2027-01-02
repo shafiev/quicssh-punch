@@ -320,11 +320,28 @@ set `-vpn-mtu 1400` on a 1500-MTU path or match the bridge MTU. Bridging merges
 broadcast domains: use disjoint subnets, plan DHCP/DNS and avoid loops or
 multiple gateways. When bridging on OpenWrt, the `qsvpn` firewall zone is not
 used (the TAP joins the bridge/LAN zone) and `/etc/uci-defaults/99-quicssh-punch-vpn`
-skips creating it on new installs. If switching an existing L3 install to
-bridged L2, remove `firewall.qsvpn`, `firewall.qsvpn_lan`, `firewall.qsvpn_wan`
-and reload the firewall; the `qsvpn_masq` nft rule only matches traffic arriving
-on `qsvpn0` and does not affect bridged traffic. macOS and Windows support L3
-TUN only.
+skips creating it when `vpn_l2=1` and `vpn_bridge` is set while the script runs.
+If switching an existing L3 install to bridged L2, remove `firewall.qsvpn`,
+`firewall.qsvpn_lan`, `firewall.qsvpn_wan` and reload the firewall; the
+`qsvpn_masq` nft rule only matches traffic arriving on `qsvpn0` and does not
+affect bridged traffic. macOS and Windows support L3 TUN only.
+
+Best practices for L2 bridging:
+
+- Prefer L3 TUN unless Layer 2 is required (same subnet, DHCP/DNS/avahi/WOL or
+  non-IP protocols).
+- Bridge the TAP into a dedicated isolated bridge or dedicated VLAN, never a
+  WAN interface; L3 firewall zones do not filter bridged traffic the same way.
+- Use non-overlapping subnets/IPs and a single DHCP server/gateway per broadcast
+  domain; never bridge sites sharing the same LAN subnet or router IP.
+- Keep the L2 domain small: broadcast/multicast/unknown unicast is flooded to
+  every learned peer and can saturate low-bandwidth links.
+- Match MTU end to end (`-vpn-mtu 1400` on a 1500-byte path or the bridge MTU);
+  L2 has no PMTU discovery, so oversized frames are dropped or fragmented.
+- Avoid loops; enable STP on bridges with redundant paths and monitor
+  `vpn_rx_*`, `vpn_tx_*`, `vpn_dropped` and interface counters.
+- Use a direct low-latency `-vpn-peer` (LAN/direct overlay) when the punched
+  endpoint is unreachable; relayed paths add latency.
 
 ### VPN gateway peer (optional)
 
@@ -371,7 +388,143 @@ encryption**. The package installs `/etc/uci-defaults/99-quicssh-punch-vpn`
 which adds the `qsvpn` firewall zone, `qsvpn -> lan` and `qsvpn -> wan`
 forwarding, and `/etc/nftables.d/20-quicssh-punch-vpn.nft` which masquerades
 `10.250.0.0/24` leaving `qsvpn0`. If you change the tunnel subnet, update the
-source CIDR in that `.nft` file and reload the firewall.
+source CIDR in that `.nft` file and reload the firewall. The LuCI **All nodes**
+page shows `mode`, `vpn_mode`, `vpn_interface`, `vpn_addr`, `vpn_bridge`,
+`vpn_peer`, `vpn_mtu`, `vpn_routes`, encryption, counters and drops; the same
+fields are in `/metrics` as `mode`, `vpn_mode`, `vpn_interface`, `vpn_addr`,
+`vpn_bridge`, `vpn_peer`, `vpn_mtu`, `vpn_routes`, `vpn_l2`, `vpn_plain` and
+`vpn_rx_*`/`vpn_tx_*`/`vpn_dropped`.
+
+### Step-by-step deployment checklist
+
+Back up `/etc/config/quicssh-punch` and firewall config before changing a live
+router, and keep a second access path (ZeroTier/LAN/console) in case a firewall
+reload drops SSH. Never paste the shared secret into logs, tickets or commits.
+
+**A. Routed L3 VPN (gateway + clients)**
+
+1. **Plan addresses and install.** Install the package or copy the binary/init
+   files on both peers. Choose one gateway (`-role A`, usually the OpenWrt
+   router with LAN access) and unique IPv4 tunnel addresses in one subnet:
+   `10.250.0.1/24` gateway, `10.250.0.2/24`, `10.250.0.3/24`, ... clients. Both
+   ends need the same `-secret` and topic; VPN mode requires
+   root/`CAP_NET_ADMIN` and `/dev/net/tun` (on systemd add
+   `AmbientCapabilities=CAP_NET_ADMIN`; on Linux install `iproute2`).
+2. **Configure the gateway** (OpenWrt UCI):
+
+   ```sh
+   uci set quicssh-punch.main.mode='vpn'
+   uci set quicssh-punch.main.vpn_addr='10.250.0.1/24'
+   uci set quicssh-punch.main.vpn_routes=''
+   uci set quicssh-punch.main.vpn_plain='0'
+   uci commit quicssh-punch
+   /etc/init.d/quicssh-punch restart
+   ```
+
+   Check `/etc/init.d/quicssh-punch status`, `ip -br addr show qsvpn0`, and
+   `logread | grep 'vpn:'` (expect `l2=false`, `encrypted=true`). Leave
+   `vpn_routes` empty on the gateway when it already has routes to its LAN.
+3. **Configure the client** with its own unique `vpn_addr` and only the remote
+   CIDRs it needs:
+
+   ```sh
+   uci set quicssh-punch.main.mode='vpn'
+   uci set quicssh-punch.main.vpn_addr='10.250.0.2/24'
+   uci set quicssh-punch.main.vpn_routes='192.168.88.0/24'
+   uci commit quicssh-punch
+   /etc/init.d/quicssh-punch restart
+   ```
+
+   If the punched public endpoint is unreachable from the client (two devices
+   behind the same NAT without hairpin, blocked public path), set `vpn_peer` on
+   the client to the gateway's reachable `IP:port` (for example the LAN address
+   `192.168.1.2:44433` or a direct ZeroTier address). Leave `vpn_peer` empty on
+   the gateway. **Pitfall:** a relayed ZeroTier path works but can add ~150 ms;
+   measure latency and prefer a direct LAN path when co-located.
+4. **Firewall and forwarding.** On OpenWrt, `/etc/uci-defaults/99-quicssh-punch-vpn`
+   creates the `qsvpn` zone with `qsvpn -> lan` and `qsvpn -> wan` forwarding,
+   and `/etc/nftables.d/20-quicssh-punch-vpn.nft` masquerades `10.250.0.0/24`
+   leaving `qsvpn0`. After copying files manually, run the uci-defaults script
+   once; validate before reloading:
+
+   ```sh
+   fw4 print > /tmp/fw4-preview.nft
+   nft -c -f /tmp/fw4-preview.nft
+   /etc/init.d/firewall reload
+   nft list chain inet fw4 qsvpn_masq
+   sysctl net.ipv4.ip_forward
+   ```
+
+   **Pitfalls:** if you change the tunnel subnet, update the source CIDR in
+   `20-quicssh-punch-vpn.nft`; an invalid nft file makes `firewall reload`
+   fail; `sysctl net.ipv4.conf.all/default.send_redirects=0` is applied by the
+   init script to avoid ICMP redirects between tunnel peers (set it manually on
+   non-OpenWrt Linux if needed).
+5. **Verify and teach the gateway.** From the client, first ping the gateway
+   tunnel IP (`ping -I qsvpn0 10.250.0.1`), then ping a host behind the gateway
+   and test the reverse direction. **Pitfall:** the gateway learns a client's
+   tunnel IP -> UDP endpoint mapping only after the client sends a VPN packet;
+   after restarting the gateway, repeat a client ping before testing
+   client-to-client/remote-LAN replies. `vpn_dropped` may count stray IPv6
+   link-local packets before IPv6 is configured; that is expected.
+6. **Check status and metrics.** Open LuCI **Services -> quicssh-punch -> All
+   nodes** or query the metrics endpoint (`curl http://127.0.0.1:9090/metrics`).
+   Expect `mode="vpn"`, `vpn_mode="l3"`, `vpn_enabled=true`, matching
+   `vpn_interface`/`vpn_addr`/`vpn_mtu`, and rising `vpn_rx_pkts`/`vpn_tx_pkts`.
+   Verify the existing `ssh openwrt-punch` relay still works.
+
+**B. Bridged L2 TAP (Linux/OpenWrt both ends)**
+
+1. **Check that L2 is justified.** Prefer L3 unless you need same-subnet
+   Ethernet features (DHCP/DNS/avahi/WOL/non-IP protocols). Both ends must run
+   Linux or OpenWrt; macOS and Windows are L3-only. Use a dedicated isolated
+   bridge or VLAN, never a WAN interface; plan non-overlapping subnets/IPs and
+   one DHCP server/gateway per broadcast domain.
+2. **Create or choose the bridge on both routers.** For an isolated test (does
+   not disturb the production L3 service), create a temporary bridge and use
+   separate test ports/tap names:
+
+   ```sh
+   ip link add brl2 type bridge
+   ip link set brl2 mtu 1400
+   ip addr add 10.251.0.1/24 dev brl2   # .2/24 on the other router
+   ip link set brl2 up
+   ```
+
+   For a production L2 link, bridge the TAP into the isolated LAN/VLAN bridge
+   instead, with STP/loop protection if redundant paths exist.
+3. **Enable L2 TAP in UCI/LuCI on both ends:**
+
+   ```sh
+   uci set quicssh-punch.main.mode='vpn'
+   uci set quicssh-punch.main.vpn_l2='1'
+   uci set quicssh-punch.main.vpn_bridge='brl2'   # or your isolated LAN bridge
+   uci delete quicssh-punch.main.vpn_addr         # optional when bridged
+   uci set quicssh-punch.main.vpn_mtu='1400'
+   uci commit quicssh-punch
+   /etc/init.d/quicssh-punch restart
+   ```
+
+   Check `ip -d link show qvtap0` (or `qsvpn0`) shows `master brl2` and
+   `tun type tap`, and logs show `l2=true bridge="brl2"`. **Pitfalls:** both
+   ends must enable `vpn_l2`; bridging sites with the same LAN subnet or router
+   IP breaks routing; L2 has no PMTU discovery so mismatched MTU drops large
+   frames; broadcast/multicast/unknown unicast floods to learned peers and can
+   saturate slow links. When switching an existing L3 install to a bridged TAP,
+   remove `firewall.qsvpn`, `firewall.qsvpn_lan`, `firewall.qsvpn_wan` and
+   reload the firewall; `qsvpn_masq` does not affect bridged traffic.
+4. **Verify L2 connectivity.** Ping the bridge/tunnel IPs in both directions
+   (`ping -I brl2 -c 5 10.251.0.2` and reverse), test a large packet
+   (`ping -I brl2 -s 1372 -c 3 10.251.0.2` for MTU 1400), and confirm metrics
+   show `vpn_mode="l2"`, `vpn_l2=true`, `vpn_bridge="brl2"` and rising
+   `vpn_rx/tx` counters. Use `tcpdump` or `bridge fdb` if frames are missing.
+5. **Benchmark and clean up.** Measure baseline underlay latency/throughput,
+   then the L2 tunnel, then any overlay (e.g. ZeroTier) with the same endpoints,
+   direction and packet sizes; run several repetitions and report median, and
+   note whether the overlay path is direct or relayed. For a temporary test,
+   stop the test process, delete the temporary TAP/bridge (`ip link del`), and
+   confirm the production L3 interface, `vpn_peer` and firewall rules are
+   unchanged.
 
 ### Security / performance
 

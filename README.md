@@ -140,11 +140,29 @@ added to the TAP (and therefore to the bridge). L2 MTU still defaults to 1280;
 use `-vpn-mtu 1400` on a 1500-MTU path (or match the bridge MTU). Bridging
 merges broadcast domains: use disjoint subnets, plan DHCP/DNS, and avoid loops
 and duplicate gateways. When bridging on OpenWrt, the `qsvpn` firewall zone is
-not needed (the TAP lives in the bridge/LAN zone) and the package skips creating
-it on new installs; if switching an existing L3 install to bridging, delete
-`firewall.qsvpn`, `firewall.qsvpn_lan` and `firewall.qsvpn_wan`, then reload
-the firewall. The `qsvpn_masq` nft rule only matches traffic entering `qsvpn0`
-and does not affect bridged traffic. macOS and Windows support L3 TUN only.
+not needed (the TAP lives in the bridge/LAN zone) and `/etc/uci-defaults/99-quicssh-punch-vpn`
+skips creating it when `vpn_l2=1` and `vpn_bridge` is set while the script runs;
+if switching an existing L3 install to bridging, delete `firewall.qsvpn`,
+`firewall.qsvpn_lan` and `firewall.qsvpn_wan`, then reload the firewall. The
+`qsvpn_masq` nft rule only matches traffic entering `qsvpn0` and does not affect
+bridged traffic. macOS and Windows support L3 TUN only.
+
+**L2 bridging best practices**
+
+- Prefer L3 TUN unless you really need Layer 2 (same subnet, DHCP/DNS/avahi/
+  WOL or non-IP protocols).
+- Bridge the TAP into a dedicated isolated bridge or dedicated VLAN, never a
+  WAN interface; L3 firewall zones do not filter bridged traffic the same way.
+- Use non-overlapping subnets/IPs and a single DHCP server/gateway per broadcast
+  domain; never bridge sites that share the same LAN subnet or router IP.
+- Keep the L2 domain small: broadcast, multicast and unknown unicast are
+  flooded across the tunnel and consume bandwidth on every peer.
+- Match MTU end to end (`-vpn-mtu 1400` on a 1500-byte path or the bridge MTU);
+  L2 has no PMTU discovery, so oversized frames are dropped/fragmented.
+- Avoid loops; enable STP on bridges with redundant paths and watch
+  `vpn_rx_*`, `vpn_tx_*`, `vpn_dropped` and interface counters.
+- Pin `-vpn-peer` to a direct low-latency path when the punched endpoint is not
+  reachable; relayed paths add latency.
 
 ### VPN gateway peer (`-vpn-peer`)
 
@@ -215,14 +233,21 @@ gateway's address changes.
 | Docker | Same image for linux/amd64 and linux/arm64; isolation; `--network host` reuses host NAT mapping. | VPN needs `--network host --device /dev/net/tun --cap-add NET_ADMIN`, root and `iproute2`; the published distroless image lacks `ip` and runs non-root, so build a custom image; host networking/TUN passthrough is Linux-only. |
 | Other OS (FreeBSD, etc.) | SSH relay still builds and works. | VPN backend is a stub; `-vpn` exits with "VPN mode is not supported on this platform". |
 
-On OpenWrt the LuCI settings page has a **Mode** selector (VPN tunnel + SSH
-relay is the default for new installs) plus `VPN tunnel address (CIDR)`,
+See `docs/DEPLOY.md` for the step-by-step VPN/L2 deployment checklist with
+explanations and pitfalls. On OpenWrt the LuCI settings page has a **Mode**
+selector (VPN tunnel + SSH relay is the default for new installs) plus
+`VPN tunnel address (CIDR)`,
 `VPN routes`, `VPN gateway peer (optional)` (`vpn_peer`),
 `L2 TAP mode (Linux/OpenWrt only)` (`vpn_l2`),
 `Bridge interface for L2 TAP (optional)` (`vpn_bridge`) and
-`Disable VPN encryption` (`vpn_plain`). Metrics JSON includes `vpn_enabled`,
-`vpn_addr`, `vpn_l2`, `vpn_rx_pkts`, `vpn_tx_pkts`, `vpn_rx_bytes`,
-`vpn_tx_bytes`, `vpn_dropped` and `vpn_plain`.
+`Disable VPN encryption` (`vpn_plain`). The **All nodes** page shows the
+service mode, VPN mode/interface/address/bridge/peer/MTU/routes, encryption,
+packet/byte counters and drops in addition to roles and peers.
+
+Metrics JSON includes `role`, `configured_role`, `mode` (`vpn`/`ssh`),
+`vpn_enabled`, `vpn_mode` (`l2`/`l3`/`off`), `vpn_interface`, `vpn_addr`,
+`vpn_bridge`, `vpn_peer`, `vpn_mtu`, `vpn_routes`, `vpn_l2`, `vpn_plain`,
+`vpn_rx_pkts`, `vpn_tx_pkts`, `vpn_rx_bytes`, `vpn_tx_bytes` and `vpn_dropped`.
 
 ## Container image
 

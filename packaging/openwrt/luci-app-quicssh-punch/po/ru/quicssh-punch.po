@@ -282,3 +282,63 @@ msgstr ""
  "Подключить L2 TAP к существующему мосту Linux/OpenWrt, например br-lan."
  "Оставьте пустым, чтобы использовать vpn_addr на TAP, или очистите"
  "vpn_addr при объединении в мост."
+
+msgid "VPN enabled"
+msgstr "VPN включён"
+
+msgid "VPN status"
+msgstr "Статус VPN"
+
+msgid "VPN mode"
+msgstr "Режим VPN"
+
+msgid "VPN interface"
+msgstr "Интерфейс VPN"
+
+msgid "VPN address"
+msgstr "Адрес VPN"
+
+msgid "VPN bridge"
+msgstr "Мост VPN"
+
+msgid "VPN peer"
+msgstr "VPN-пир"
+
+msgid "VPN MTU"
+msgstr "MTU VPN"
+
+msgid "VPN encryption"
+msgstr "Шифрование VPN"
+
+msgid "VPN dropped"
+msgstr "Отброшено VPN"
+
+msgid "VPN routes"
+msgstr "Маршруты VPN"
+
+msgid "VPN RX packets"
+msgstr "VPN RX-пакетов"
+
+msgid "VPN TX packets"
+msgstr "VPN TX-пакетов"
+
+msgid "VPN RX bytes"
+msgstr "VPN RX-байт"
+
+msgid "VPN TX bytes"
+msgstr "VPN TX-байт"
+
+msgid "L2 TAP"
+msgstr "L2 TAP"
+
+msgid "L3 TUN"
+msgstr "L3 TUN"
+
+msgid "Disabled"
+msgstr "Отключён"
+
+msgid "Unencrypted (insecure)"
+msgstr "Без шифрования (небезопасно)"
+
+msgid "Encrypted"
+msgstr "Зашифровано"

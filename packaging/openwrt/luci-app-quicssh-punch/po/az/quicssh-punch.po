@@ -277,3 +277,63 @@ msgstr ""
  "L2 TAP-ı mövcud Linux/OpenWrt körpüsünə (məsələn br-lan) qoşun. TAP"
  "üzərində vpn_addr istifadə etmək üçün boş buraxın və ya körpü qurarkən"
  "vpn_addr-nı silin."
+
+msgid "VPN enabled"
+msgstr "VPN aktivdir"
+
+msgid "VPN status"
+msgstr "VPN statusu"
+
+msgid "VPN mode"
+msgstr "VPN rejimi"
+
+msgid "VPN interface"
+msgstr "VPN interfeysi"
+
+msgid "VPN address"
+msgstr "VPN ünvanı"
+
+msgid "VPN bridge"
+msgstr "VPN körpüsü"
+
+msgid "VPN peer"
+msgstr "VPN tərəfdaşı"
+
+msgid "VPN MTU"
+msgstr "VPN MTU"
+
+msgid "VPN encryption"
+msgstr "VPN şifrələməsi"
+
+msgid "VPN dropped"
+msgstr "Atılmış VPN"
+
+msgid "VPN routes"
+msgstr "VPN marşrutları"
+
+msgid "VPN RX packets"
+msgstr "VPN RX paketləri"
+
+msgid "VPN TX packets"
+msgstr "VPN TX paketləri"
+
+msgid "VPN RX bytes"
+msgstr "VPN RX bayt"
+
+msgid "VPN TX bytes"
+msgstr "VPN TX bayt"
+
+msgid "L2 TAP"
+msgstr "L2 TAP"
+
+msgid "L3 TUN"
+msgstr "L3 TUN"
+
+msgid "Disabled"
+msgstr "Deaktiv"
+
+msgid "Unencrypted (insecure)"
+msgstr "Şifrələnməmiş (təhlükəsiz deyil)"
+
+msgid "Encrypted"
+msgstr "Şifrələnmiş"

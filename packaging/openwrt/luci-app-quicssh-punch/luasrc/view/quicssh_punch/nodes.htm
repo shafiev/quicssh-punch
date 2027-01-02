@@ -24,6 +24,12 @@
 			<h3><%:Service status%></h3>
 			<table class="table">
 				<tr>
+					<th><%:Mode%></th>
+					<td><%=pcdata(summary.mode)%></td>
+					<th><%:VPN enabled%></th>
+					<td><%=pcdata(summary.vpn_enabled)%></td>
+				</tr>
+				<tr>
 					<th><%:Effective role%></th>
 					<td><%=pcdata(summary.role)%> (<%:configured%>: <%=pcdata(summary.configured_role)%>)</td>
 					<th><%:Public endpoint%></th>
@@ -62,6 +68,52 @@
 				<tr>
 					<th><%:Metrics address%></th>
 					<td colspan="3"><code><%=pcdata(metrics_addr or "-")%></code></td>
+				</tr>
+			</table>
+		</div>
+
+		<div class="cbi-section">
+			<h3><%:VPN status%></h3>
+			<table class="table">
+				<tr>
+					<th><%:VPN mode%></th>
+					<td><%=pcdata(summary.vpn_mode)%></td>
+					<th><%:VPN interface%></th>
+					<td><%=pcdata(summary.vpn_interface)%></td>
+				</tr>
+				<tr>
+					<th><%:VPN address%></th>
+					<td><%=pcdata(summary.vpn_addr)%></td>
+					<th><%:VPN bridge%></th>
+					<td><%=pcdata(summary.vpn_bridge)%></td>
+				</tr>
+				<tr>
+					<th><%:VPN peer%></th>
+					<td><%=pcdata(summary.vpn_peer)%></td>
+					<th><%:VPN MTU%></th>
+					<td><%=pcdata(summary.vpn_mtu)%></td>
+				</tr>
+				<tr>
+					<th><%:VPN encryption%></th>
+					<td><%=pcdata(summary.vpn_plain)%></td>
+					<th><%:VPN dropped%></th>
+					<td><%=pcdata(summary.vpn_dropped)%></td>
+				</tr>
+				<tr>
+					<th><%:VPN routes%></th>
+					<td colspan="3"><%=pcdata(summary.vpn_routes)%></td>
+				</tr>
+				<tr>
+					<th><%:VPN RX packets%></th>
+					<td><%=pcdata(summary.vpn_rx_pkts)%></td>
+					<th><%:VPN TX packets%></th>
+					<td><%=pcdata(summary.vpn_tx_pkts)%></td>
+				</tr>
+				<tr>
+					<th><%:VPN RX bytes%></th>
+					<td><%=pcdata(summary.vpn_rx_bytes)%></td>
+					<th><%:VPN TX bytes%></th>
+					<td><%=pcdata(summary.vpn_tx_bytes)%></td>
 				</tr>
 			</table>
 		</div>

@@ -641,6 +641,8 @@ func startMetrics(addr string) {
 		snap := map[string]any{
 			"role":                roleName(),
 			"configured_role":     *role,
+			"mode":                serviceMode(),
+			"vpn_mode":            vpnModeName(),
 			"public":              selfEp.Load(),
 			"nat_type":            natType.Load(),
 			"peer":                curEp,

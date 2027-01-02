@@ -142,8 +142,55 @@ function action_nodes()
 	local peers = {}
 
 	if data then
+		local function field(v)
+			if v == nil or v == "" then
+				return "-"
+			end
+			return tostring(v)
+		end
 		summary.role = tostring(data.role or "-")
 		summary.configured_role = tostring(data.configured_role or "-")
+		local mode = data.mode or (data.vpn_enabled and "vpn" or "ssh")
+		summary.mode = mode == "vpn" and translate("VPN tunnel (TUN) + SSH relay") or translate("SSH relay only")
+		summary.vpn_enabled = data.vpn_enabled and translate("yes") or translate("no")
+		local vmode = data.vpn_mode
+		if not vmode then
+			if data.vpn_enabled then
+				vmode = data.vpn_l2 and "l2" or "l3"
+			else
+				vmode = "off"
+			end
+		end
+		if vmode == "l2" then
+			summary.vpn_mode = translate("L2 TAP")
+		elseif vmode == "l3" then
+			summary.vpn_mode = translate("L3 TUN")
+		else
+			summary.vpn_mode = translate("Disabled")
+		end
+		summary.vpn_interface = field(data.vpn_interface)
+		summary.vpn_addr = field(data.vpn_addr)
+		summary.vpn_bridge = field(data.vpn_bridge)
+		summary.vpn_peer = field(data.vpn_peer)
+		summary.vpn_mtu = field(data.vpn_mtu)
+		summary.vpn_plain = data.vpn_enabled and (data.vpn_plain and translate("Unencrypted (insecure)") or translate("Encrypted")) or "-"
+		summary.vpn_routes = "-"
+		if type(data.vpn_routes) == "table" then
+			local parts = {}
+			for _, r in ipairs(data.vpn_routes) do
+				parts[#parts + 1] = tostring(r)
+			end
+			if #parts > 0 then
+				summary.vpn_routes = table.concat(parts, ", ")
+			end
+		elseif type(data.vpn_routes) == "string" and data.vpn_routes ~= "" then
+			summary.vpn_routes = tostring(data.vpn_routes)
+		end
+		summary.vpn_rx_pkts = tostring(data.vpn_rx_pkts or 0)
+		summary.vpn_tx_pkts = tostring(data.vpn_tx_pkts or 0)
+		summary.vpn_rx_bytes = tostring(data.vpn_rx_bytes or 0)
+		summary.vpn_tx_bytes = tostring(data.vpn_tx_bytes or 0)
+		summary.vpn_dropped = tostring(data.vpn_dropped or 0)
 		summary.public = tostring(data.public or "-")
 		summary.nat_type = tostring(data.nat_type or "-")
 		summary.peer = (data.peer and data.peer ~= "") and tostring(data.peer) or "-"
