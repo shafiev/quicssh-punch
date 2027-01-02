@@ -233,6 +233,30 @@ gateway's address changes.
 | Docker | Same image for linux/amd64 and linux/arm64; isolation; `--network host` reuses host NAT mapping. | VPN needs `--network host --device /dev/net/tun --cap-add NET_ADMIN`, root and `iproute2`; the published distroless image lacks `ip` and runs non-root, so build a custom image; host networking/TUN passthrough is Linux-only. |
 | Other OS (FreeBSD, etc.) | SSH relay still builds and works. | VPN backend is a stub; `-vpn` exits with "VPN mode is not supported on this platform". |
 
+### Network changes and fallback
+
+A direct punched path can die when the host changes Wi-Fi/public IP, when the
+network uses symmetric/restrictive NAT, or when the network blocks `ntfy.sh`
+(seen as repeated `rv get ... context deadline exceeded`). The service stays
+running but peer packets stop; restart it after a network change and check
+`peer`, `last_peer_packet` and `using_relay` in `/metrics` or the LuCI **All
+nodes** page.
+
+To keep access through unreliable public networks:
+
+- Give every device a unique `-role` (duplicates generate roles like `B-snow`
+  and add noise to peer selection).
+- Use `-rendezvous <url>` with an ntfy-compatible server reachable from both
+  sides instead of relying only on `ntfy.sh`.
+- Configure a static reachable fallback with `-peer <ip:port>` (for example
+  the gateway's ZeroTier/WireGuard/LAN address and UDP port). Setting `-peer`
+  skips rendezvous and sends the SSH relay/VPN path directly over that route;
+  it works even when public UDP punching or ntfy is unavailable. Keep the
+  route/address stable and update the flag if it changes.
+- Prefer wired/stable networks for gateways; monitor the peer-silence warning
+  and use `-relay`/an overlay as a backup path for networks where hole punching
+  cannot work.
+
 See `docs/DEPLOY.md` for the step-by-step VPN/L2 deployment checklist with
 explanations and pitfalls. On OpenWrt the LuCI settings page has a **Mode**
 selector (VPN tunnel + SSH relay is the default for new installs) plus

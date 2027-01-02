@@ -526,6 +526,30 @@ reload drops SSH. Never paste the shared secret into logs, tickets or commits.
    confirm the production L3 interface, `vpn_peer` and firewall rules are
    unchanged.
 
+### Network changes and fallback
+
+- **Unique roles:** give each device a unique `-role` so peer selection and
+  metrics are unambiguous. Duplicate roles trigger warnings and generated names
+  such as `B-snow`.
+- **Public IP / Wi-Fi changes:** after switching networks or getting a new NAT
+  mapping, restart `quicssh-punch` so it re-learns STUN/rendezvous state, then
+  send a packet from the client first. Old NAT mappings and announcements can
+  stay cached for a while.
+- **Blocked rendezvous:** if `ntfy.sh` times out from the local network
+  (`rv get: context deadline exceeded` in the log), run a reachable
+  ntfy-compatible server and set `-rendezvous <url>` on both ends, or use a
+  static peer.
+- **Static fallback:** `-peer <ip:port>` skips rendezvous and sends the SSH
+  relay/VPN path directly to that address. A ZeroTier/WireGuard/LAN address of
+  the gateway works when the public path is blocked or punching fails (make
+  sure the address and UDP port are reachable from the client). Remove `-peer`
+  to return to rendezvous mode.
+- **Check liveness:** in `/metrics` or LuCI **All nodes**, watch `peer`,
+  `last_peer_packet`, `using_relay` and `vpn_rx_pkts`/`vpn_tx_pkts`. Repeated
+  `no packets from peer ...` warnings mean the path, not SSH, is broken. If the
+  network cannot do UDP punching at all, keep a stable overlay/relay path as
+  fallback rather than relying on public rendezvous alone.
+
 ### Security / performance
 
 Encryption is AES-256-GCM with a key derived from `-secret`, and every packet

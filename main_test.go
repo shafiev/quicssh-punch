@@ -121,8 +121,9 @@ func TestIsLocal(t *testing.T) {
 		want bool
 	}{
 		{"127.0.0.1", true},
-		{"10.0.0.1", true},
-		{"192.168.1.1", true},
+		{"::1", true},
+		{"10.0.0.1", false},
+		{"192.168.1.1", false},
 		{"8.8.8.8", false},
 	}
 	for _, c := range cases {

@@ -167,7 +167,7 @@ func main() {
 	}
 
 	go stunLoop(conn)
-	if *topic != "" {
+	if *topic != "" && *peerStatic == "" {
 		go rendezvousLoop()
 	}
 	go punchLoop(conn)
@@ -1173,8 +1173,12 @@ func punchShouldWarn(silent time.Duration, lastWarn, now time.Time) bool {
 	return silent > 2*time.Minute && now.Sub(lastWarn) > 5*time.Minute
 }
 
+// isLocal identifies the local quicssh client, which connects over loopback.
+// Do not classify RFC1918 addresses as local: ZeroTier/LAN/WireGuard peers and
+// relay/gateway endpoints often use private addresses and must be treated as
+// external peers.
 func isLocal(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsPrivate()
+	return ip.IsLoopback()
 }
 
 func isSTUN(b []byte) bool {
