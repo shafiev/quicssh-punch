@@ -61,11 +61,17 @@ define Package/quicssh-punch/install
 	$(INSTALL_BIN) ./files/quicssh-server.init $(1)/etc/init.d/quicssh-server
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) ./files/quicssh-punch.config $(1)/etc/config/quicssh-punch
+	$(INSTALL_DIR) $(1)/etc/uci-defaults
+	$(INSTALL_BIN) ./files/99-quicssh-punch-vpn $(1)/etc/uci-defaults/99-quicssh-punch-vpn
+	$(INSTALL_DIR) $(1)/etc/nftables.d
+	$(INSTALL_DATA) ./files/20-quicssh-punch-vpn.nft $(1)/etc/nftables.d/20-quicssh-punch-vpn.nft
 endef
 
 define Package/quicssh-punch/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] || {
+	[ -x /etc/uci-defaults/99-quicssh-punch-vpn ] && /etc/uci-defaults/99-quicssh-punch-vpn
+	[ -x /etc/init.d/firewall ] && /etc/init.d/firewall reload
 	/etc/init.d/quicssh-server enable
 	/etc/init.d/quicssh-server restart
 	[ -x /etc/init.d/quicssh-punch ] && {

@@ -42,6 +42,15 @@ var (
 	metricsAddr = flag.String("metrics", "", "HTTP listen address for health/metrics (empty disables)")
 	tuiMode     = flag.Bool("tui", false, "full-screen terminal dashboard for control and status")
 	allowDup    = flag.Bool("allow-duplicate-role", false, "start even if another endpoint last announced this -role")
+	vpnMode     = flag.Bool("vpn", false, "enable VPN/TUN tunnel over the punched UDP path")
+	vpnAddr     = flag.String("vpn-addr", "", "VPN TUN IPv4 address in CIDR, e.g. 10.250.0.2/24 (optional with -vpn-l2 -vpn-bridge)")
+	vpnRoutes   = flag.String("vpn-routes", "", "comma-separated remote CIDRs routed through the VPN TUN")
+	vpnPeer     = flag.String("vpn-peer", "", "VPN gateway/peer IP:port override (default: punched peer)")
+	vpnTunName  = flag.String("vpn-tun", "qsvpn0", "VPN TUN/TAP interface name (Linux/Windows; macOS uses utun)")
+	vpnMTU      = flag.Int("vpn-mtu", 1280, "VPN TUN/TAP MTU")
+	vpnPlain    = flag.Bool("vpn-plain", false, "disable VPN encryption for lower overhead (insecure)")
+	vpnL2       = flag.Bool("vpn-l2", false, "use Linux/OpenWrt L2 TAP (Ethernet) mode instead of L3 TUN; both ends must enable")
+	vpnBridge   = flag.String("vpn-bridge", "", "optional Linux/OpenWrt bridge to attach the L2 TAP to, e.g. br-lan")
 )
 
 var defaultSTUNServers = []string{
@@ -143,6 +152,12 @@ func main() {
 		}
 	}
 
+	if *vpnMode {
+		if err := startVPN(conn); err != nil {
+			log.Fatalf("vpn: %v", err)
+		}
+	}
+
 	if *metricsAddr != "" {
 		go startMetrics(*metricsAddr)
 	}
@@ -158,7 +173,7 @@ func main() {
 	go punchLoop(conn)
 	go detectNAT()
 
-	buf := make([]byte, 2000)
+	buf := make([]byte, 65535)
 	for {
 		n, src, err := conn.ReadFromUDP(buf)
 		if err != nil {
@@ -214,6 +229,13 @@ func main() {
 				usingRelay.Store(false)
 				log.Printf("direct peer resumed: %s", src.String())
 			}
+			continue
+		}
+		if activeVPN != nil && isVPNPacket(pkt) {
+			activeVPN.handlePacket(src, pkt)
+			lastPeerProbe.Store(time.Now().UnixNano())
+			touchPeer(src.String())
+			metricPeerPkts.Add(1)
 			continue
 		}
 		if targetAddr != nil && src.String() == targetAddr.String() {
@@ -631,6 +653,12 @@ func startMetrics(addr string) {
 			"peers":               peersJSON(),
 			"role_conflicts":      roleConflicts(),
 			"rendezvous_failures": metricRVFail.Load(),
+			"vpn_enabled":         activeVPN != nil,
+		}
+		if activeVPN != nil {
+			for k, v := range activeVPN.stats() {
+				snap["vpn_"+k] = v
+			}
 		}
 		_ = json.NewEncoder(w).Encode(snap)
 	})

@@ -54,6 +54,176 @@ RX/TX and last seen. `connected` means real packets are flowing; `online` means
 the peer still announces itself on the rendezvous but no packet path is up yet;
 `silent`/`waiting` are stale. The header counts devices and how many are online.
 
+## VPN mode (L3 TUN / L2 TAP)
+
+`-vpn` carries raw IP packets over the same punched UDP socket, so you get full
+L3 access to networks behind the remote device while the SSH relay keeps
+working. Linux, macOS and Windows are supported. VPN mode needs root /
+Administrator (Linux `/dev/net/tun`, macOS `utun`, Windows `wintun.dll` + an
+elevated process). On Linux and OpenWrt, `-vpn-l2` switches to a TAP device
+carrying Ethernet frames (L2) instead of an IP TUN.
+
+Pick one gateway (`-role A`, usually the router with LAN access) and give every
+device on the same topic a unique address in one tunnel subnet, for example
+`10.250.0.0/24`: gateway `10.250.0.1/24`, clients `10.250.0.2/24`,
+`10.250.0.3/24`, ...
+
+Gateway (router with LAN access):
+
+```sh
+sudo quicssh-punch -port 44433 -role A -topic punch-XXXXXXXX \
+  -secret 'shared-secret' -target 127.0.0.1:4433 \
+  -vpn -vpn-addr 10.250.0.1/24
+```
+
+Client (laptop/router):
+
+```sh
+sudo quicssh-punch -port 44433 -role B -topic punch-XXXXXXXX \
+  -secret 'shared-secret' \
+  -vpn -vpn-addr 10.250.0.2/24 \
+  -vpn-routes 192.168.88.0/24,192.168.1.0/24
+```
+
+Now `ping 10.250.0.1` goes through the tunnel, and `192.168.88.0/24` /
+`192.168.1.0/24` are routed via the gateway. Adjust `-vpn-routes` to the remote
+networks you need; routes replace existing routes with the same prefix, so do
+not add networks that are already reachable directly or via another VPN. The
+gateway needs IP forwarding (on by default on OpenWrt) and masquerading for the
+tunnel subnet; the OpenWrt package installs the firewall zone, forwarding and
+NAT rules automatically (see `docs/DEPLOY.md`). Have clients send traffic (or
+ping) first so the gateway learns their tunnel IP; hub-to-client forwarding then
+uses that mapping. IPv4 tunnel addresses are supported.
+
+Frames are AES-256-GCM encrypted and authenticated with the key derived from
+`-secret`, so `-secret` is required unless you explicitly opt out. For lower
+overhead on very weak CPUs or saturated links, `-vpn-plain` sends plaintext
+frames (5-byte header instead of 33-byte encrypted overhead, no AEAD cost), but
+it is unauthenticated and insecure on untrusted paths. On normal hardware the
+ping/RTT difference is negligible; keep encryption unless you have a measured
+CPU or throughput bottleneck. `-vpn-mtu` defaults to a conservative 1280;
+raising it to about 1400 on a 1500-MTU path reduces per-packet overhead, while
+too large a value causes fragmentation and drops. `-vpn-tun` changes the Linux/
+Windows interface name (default `qsvpn0`; macOS picks the next `utunN`).
+### L2 TAP mode (Linux / OpenWrt)
+
+Add `-vpn-l2` on both peers to carry Ethernet frames instead of IP packets.
+Linux/OpenWrt create a TAP interface (still named by `-vpn-tun`, default
+`qsvpn0`); the VPN code learns source MAC addresses from incoming frames, uses
+them to route unicast replies, sends broadcast/multicast/unknown unicast to the
+gateway (`-role A`) or explicit `-vpn-peer`, and the gateway floods broadcasts
+to all learned L2 peers. IPv4/IPv6 headers inside Ethernet frames (including
+single/multiple VLAN tags) are parsed for L3 routes and peer lookup.
+
+Attach the TAP to an existing Linux/OpenWrt bridge such as `br-lan` to join two
+sites at L2 (ARP, broadcast, multicast, non-IP protocols):
+
+```sh
+# Linux gateway/client: bridge the TAP into br-lan (no -vpn-addr needed)
+sudo quicssh-punch -port 44433 -role A -topic punch-XXXXXXXX \
+  -secret 'shared-secret' -target 127.0.0.1:4433 \
+  -vpn -vpn-l2 -vpn-bridge br-lan
+```
+
+```sh
+# OpenWrt UCI (gateway and client must use disjoint LAN subnets)
+uci set quicssh-punch.main.vpn_l2='1'
+uci set quicssh-punch.main.vpn_bridge='br-lan'
+uci delete quicssh-punch.main.vpn_addr   # optional when bridged
+uci commit quicssh-punch
+/etc/init.d/quicssh-punch restart
+```
+
+Alternatively omit `-vpn-bridge` and keep `-vpn-addr` to run an unbridged L2 TAP
+with an IP address. With a bridge, `-vpn-addr` may be left empty; if set, it is
+added to the TAP (and therefore to the bridge). L2 MTU still defaults to 1280;
+use `-vpn-mtu 1400` on a 1500-MTU path (or match the bridge MTU). Bridging
+merges broadcast domains: use disjoint subnets, plan DHCP/DNS, and avoid loops
+and duplicate gateways. When bridging on OpenWrt, the `qsvpn` firewall zone is
+not needed (the TAP lives in the bridge/LAN zone) and the package skips creating
+it on new installs; if switching an existing L3 install to bridging, delete
+`firewall.qsvpn`, `firewall.qsvpn_lan` and `firewall.qsvpn_wan`, then reload
+the firewall. The `qsvpn_masq` nft rule only matches traffic entering `qsvpn0`
+and does not affect bridged traffic. macOS and Windows support L3 TUN only.
+
+### VPN gateway peer (`-vpn-peer`)
+
+By default, VPN frames follow the punched peer path: a client sends to the
+endpoint announced for role `A` (the gateway), and the gateway remembers the
+source address of each client's inner tunnel IP and replies there. In
+OpenWrt/LuCI this optional override is called **VPN gateway peer (optional)**
+(UCI `vpn_peer`).
+
+Set it only when that endpoint is unreachable from the client — for example two
+devices behind the same NAT without hairpin — to the gateway's reachable
+address and `quicssh-punch` UDP port (for example `192.168.1.2:44433`, or a
+direct ZeroTier/LAN address). It changes only the destination of outgoing VPN
+frames; SSH relay, rendezvous and hole punching are unaffected. Leave it empty
+on the gateway and in normal setups. Prefer a direct LAN address when both
+devices are co-located: a relayed ZeroTier/overlay path added ~150 ms in
+testing, while the direct LAN path was ~1–5 ms. Update the value if the
+gateway's address changes.
+
+### Advantages
+
+- Full L3 IPv4 tunnel over the same hole-punched UDP socket, plus optional L2
+  TAP (Ethernet/broadcast/multicast/bridging) on Linux and OpenWrt: no separate
+  port, daemon or account, and the SSH relay keeps working at the same time.
+- Uses the existing NAT traversal; works as gateway or client behind NAT/CGNAT
+  when UDP punching succeeds.
+- AES-256-GCM authenticated encryption keyed from `-secret` (or `-vpn-plain`
+  when you explicitly accept plaintext).
+- Single stdlib-only binary; easy to cross-compile for routers, laptops and
+  containers; low footprint.
+- Selective routing with `-vpn-routes`; the gateway can forward clients to its
+  LAN/ZeroTier/WAN. On OpenWrt the package sets up the zone, forwarding and
+  masquerade automatically.
+
+### Disadvantages and limitations
+
+- L3 mode uses IPv4 tunnel addresses/routes only: no IPv6 tunnel addressing,
+  DHCP/DNS push, or automatic route distribution. L2 TAP requires Linux/OpenWrt
+  on both ends; macOS and Windows are L3-only.
+- L2 bridging merges broadcast domains and floods broadcast/multicast/unknown
+  unicast to learned peers; plan disjoint subnets and avoid bridging loops.
+  Ethernet frames add 14 bytes of overhead per packet.
+- Static pre-shared key: all devices on the topic share `-secret`; there are no
+  per-device keys, forward secrecy or anti-replay protection (rotate `-secret`
+  and the topic to revoke access). `-vpn-plain` is unauthenticated and insecure.
+- Requires root / Administrator / `CAP_NET_ADMIN` and a TUN device; firewall,
+  NAT and route persistence must be configured manually outside the OpenWrt
+  package.
+- Gateways learn a client's tunnel IP only after the client sends traffic; no
+  automatic peer discovery. `-vpn-routes` on Linux uses `ip route replace`,
+  which overrides an existing route with the same prefix — do not overlap paths
+  unless intended.
+- Default MTU is conservative (1280); there is no PMTU discovery. Throughput is
+  bounded by the single user-space UDP/TUN path and the shared socket.
+- Still requires a working UDP path to the peer (or `-vpn-peer`); symmetric NAT
+  and blocked UDP can prevent VPN connectivity.
+- The stock Docker image is distroless/non-root without `iproute2`, so Docker
+  VPN needs a custom image (see below and `docs/DEPLOY.md`).
+
+### Platform notes
+
+| Platform | Advantages | Disadvantages / limitations |
+| --- | --- | --- |
+| Linux | Native `/dev/net/tun`; systemd can keep `User=` with `AmbientCapabilities=CAP_NET_ADMIN`; works as gateway or client. | Needs `/dev/net/tun`, root/`CAP_NET_ADMIN`, iproute2 `ip`; manual firewall/NAT/routes; `ip route replace` overwrites same-prefix routes. |
+| OpenWrt | Packaged UCI/LuCI integration, VPN enabled by default; automatic `qsvpn` firewall zone, lan/wan forwarding and nftables masquerade; init disables IPv4 `send_redirects` for same-subnet tunnel traffic. | CI `.apk` only for `qualcommax/ipq807x` aarch64 (build with SDK for other targets); requires fw4/nftables; changing the tunnel subnet requires editing `20-quicssh-punch-vpn.nft` and reloading the firewall. |
+| macOS | Built-in `utun` kernel control socket, no third-party driver; works as gateway or client. | Requires root (`utun`); `-vpn-tun` is ignored (kernel picks `utunN`); uses `ifconfig`/`route`; no automatic firewall/NAT; `route add` fails if the prefix already exists. |
+| Windows | Wintun user-space adapter, no driver installation; works as gateway or client with NSSM or Task Scheduler. | `wintun.dll` must be downloaded and placed beside `quicssh-punch.exe` or in `PATH`; elevated Administrator/LocalSystem required; `-vpn-tun` sets the adapter name; uses `netsh` (MTU is best-effort); no automatic firewall/NAT. |
+| Docker | Same image for linux/amd64 and linux/arm64; isolation; `--network host` reuses host NAT mapping. | VPN needs `--network host --device /dev/net/tun --cap-add NET_ADMIN`, root and `iproute2`; the published distroless image lacks `ip` and runs non-root, so build a custom image; host networking/TUN passthrough is Linux-only. |
+| Other OS (FreeBSD, etc.) | SSH relay still builds and works. | VPN backend is a stub; `-vpn` exits with "VPN mode is not supported on this platform". |
+
+On OpenWrt the LuCI settings page has a **Mode** selector (VPN tunnel + SSH
+relay is the default for new installs) plus `VPN tunnel address (CIDR)`,
+`VPN routes`, `VPN gateway peer (optional)` (`vpn_peer`),
+`L2 TAP mode (Linux/OpenWrt only)` (`vpn_l2`),
+`Bridge interface for L2 TAP (optional)` (`vpn_bridge`) and
+`Disable VPN encryption` (`vpn_plain`). Metrics JSON includes `vpn_enabled`,
+`vpn_addr`, `vpn_l2`, `vpn_rx_pkts`, `vpn_tx_pkts`, `vpn_rx_bytes`,
+`vpn_tx_bytes`, `vpn_dropped` and `vpn_plain`.
+
 ## Container image
 
 Published to GitHub Packages as `ghcr.io/shafiev/quicssh-punch` (linux/amd64, linux/arm64):
@@ -64,6 +234,11 @@ docker run -d --network host ghcr.io/shafiev/quicssh-punch:latest \
 ```
 
 Use `--network host` on Linux: the punch must use the host's NAT mapping.
+The published image is distroless and runs as non-root without `iproute2`, so
+only the SSH relay works out of the box. VPN mode in Docker needs a custom
+Linux image with `iproute2` and root, `--network host`,
+`--device /dev/net/tun` and `--cap-add NET_ADMIN`; host networking and TUN
+passthrough are Linux-only.
 
 ## Alternative ntfy servers
 

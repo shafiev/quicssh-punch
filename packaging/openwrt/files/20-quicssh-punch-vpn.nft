@@ -1,0 +1,7 @@
+# Let VPN clients (default tunnel subnet 10.250.0.0/24) reach lan/ZeroTier/wan
+# hosts with the router's address as source, so replies come back through the
+# router. Update the source subnet if vpn_addr is changed.
+chain qsvpn_masq {
+	type nat hook postrouting priority 110; policy accept;
+	iifname "qsvpn0" oifname != "qsvpn0" ip saddr 10.250.0.0/24 masquerade
+}

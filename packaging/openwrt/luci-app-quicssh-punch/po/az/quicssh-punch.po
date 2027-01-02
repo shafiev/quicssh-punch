@@ -197,3 +197,83 @@ msgstr "quicssh-punch — Bütün qovşaqlar"
 
 msgid "yes"
 msgstr "bəli"
+
+msgid "Mode"
+msgstr "Rejim"
+
+msgid "VPN tunnel (TUN) + SSH relay"
+msgstr "VPN tuneli (TUN) + SSH relay"
+
+msgid "SSH relay only"
+msgstr "Yalnız SSH relay"
+
+msgid ""
+ "VPN mode creates a TUN interface, carries IP packets over the punched UDP"
+ "path, and requires a Shared secret unless Disable encryption is checked."
+msgstr ""
+ "VPN rejimi TUN interfeysi yaradır, IP paketlərini deşilmiş UDP yolu ilə"
+ "ötürür və VPN şifrələməsini söndür seçilməyibsə paylaşılan sirr tələb edir."
+
+msgid "VPN tunnel address (CIDR)"
+msgstr "VPN tunel ünvanı (CIDR)"
+
+msgid ""
+ "Unique tunnel IPv4 address per device: server 10.250.0.1/24, clients"
+ "10.250.0.2/24, 10.250.0.3/24, ..."
+msgstr ""
+ "Hər cihaz üçün unikal tunel IPv4 ünvanı: server 10.250.0.1/24, müştərilər"
+ "10.250.0.2/24, 10.250.0.3/24, ..."
+
+msgid "VPN tunnel address is required."
+msgstr "VPN tunel ünvanı tələb olunur."
+
+msgid "Enter an IPv4 CIDR such as 10.250.0.1/24."
+msgstr "10.250.0.1/24 kimi IPv4 CIDR daxil edin."
+
+msgid "VPN routes (CIDR, comma-separated)"
+msgstr "VPN marşrutları (CIDR, vergüllə)"
+
+msgid "Optional remote networks routed through the VPN tunnel on this device."
+msgstr "Bu cihazda VPN tuneli ilə marşrutlanan əlavə uzaq şəbəkələr."
+
+msgid "Disable VPN encryption"
+msgstr "VPN şifrələməsini söndür"
+
+msgid ""
+ "Sends IP packets unencrypted for slightly lower overhead. Insecure: use"
+ "only on trusted paths."
+msgstr ""
+ "IP paketlərini bir az aşağı yüklə şifrəsiz göndərir. Təhlükəsiz deyil:"
+ "yalnız etibarlı yollarda istifadə edin."
+
+msgid "VPN gateway peer (optional)"
+msgstr "VPN şlüz tərəfdaşı (istəyə bağlı)"
+
+msgid ""
+ "Optional IP:port for VPN frames when the punched public endpoint is"
+ "unreachable (e.g. same-NAT hairpin); leave empty to use the punched peer."
+msgstr ""
+ "Deşilmiş ictimai son nöqtə əlçatmaz olduqda VPN kadrları üçün istəyə bağlı"
+ "IP:port (məs. eyni NAT hairpin); deşilmiş tərəfdaşdan istifadə etmək üçün"
+ "boş buraxın."
+
+msgid "L2 TAP mode (Linux/OpenWrt only)"
+msgstr "L2 TAP rejimi (yalnız Linux/OpenWrt)"
+
+msgid ""
+ "Carry Ethernet frames over a TAP device instead of L3 IP on a TUN; both"
+ "peers must enable it. Not supported on macOS or Windows."
+msgstr ""
+ "TUN üzərində L3 IP əvəzinə TAP cihazı ilə Ethernet kadrları ötürün; hər"
+ "iki tərəfdaş aktiv etməlidir. macOS və Windows-da dəstəklənmir."
+
+msgid "Bridge interface for L2 TAP (optional)"
+msgstr "L2 TAP üçün körpü interfeysi (istəyə bağlı)"
+
+msgid ""
+ "Attach the L2 TAP to an existing Linux/OpenWrt bridge such as br-lan."
+ "Leave empty to use vpn_addr on the TAP, or clear vpn_addr when bridging."
+msgstr ""
+ "L2 TAP-ı mövcud Linux/OpenWrt körpüsünə (məsələn br-lan) qoşun. TAP"
+ "üzərində vpn_addr istifadə etmək üçün boş buraxın və ya körpü qurarkən"
+ "vpn_addr-nı silin."

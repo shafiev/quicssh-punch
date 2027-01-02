@@ -6,6 +6,7 @@ START=96
 start_instance() {
 	local section="$1"
 	local enabled port role topic rendezvous target peer stun stun2 relay secret metrics
+	local mode vpn_addr vpn_routes vpn_peer vpn_bridge vpn_l2 vpn_plain
 
 	config_get_bool enabled "$section" enabled 0
 	[ "$enabled" = 1 ] || return 0
@@ -21,6 +22,13 @@ start_instance() {
 	config_get relay "$section" relay
 	config_get secret "$section" secret
 	config_get metrics "$section" metrics
+	config_get mode "$section" mode ssh
+	config_get vpn_addr "$section" vpn_addr
+	config_get vpn_routes "$section" vpn_routes
+	config_get vpn_peer "$section" vpn_peer
+	config_get vpn_bridge "$section" vpn_bridge
+	config_get_bool vpn_l2 "$section" vpn_l2 0
+	config_get_bool vpn_plain "$section" vpn_plain 0
 
 	procd_open_instance "$section"
 	procd_set_param command /usr/bin/quicssh-punch -port "$port" -role "$role"
@@ -33,6 +41,21 @@ start_instance() {
 	[ -n "$relay" ] && procd_append_param command -relay "$relay"
 	[ -n "$secret" ] && procd_append_param command -secret "$secret"
 	[ -n "$metrics" ] && procd_append_param command -metrics "$metrics"
+	if [ "$mode" = "vpn" ]; then
+		# Same-subnet tunnel peers are routed via this host; Linux redirects
+		# would point clients at each other even though the TUN has no L2 path.
+		sysctl -w net.ipv4.conf.all.send_redirects=0 >/dev/null 2>&1
+		sysctl -w net.ipv4.conf.default.send_redirects=0 >/dev/null 2>&1
+		procd_append_param command -vpn
+		[ -n "$vpn_addr" ] && procd_append_param command -vpn-addr "$vpn_addr"
+		[ -n "$vpn_routes" ] && procd_append_param command -vpn-routes "$vpn_routes"
+		[ -n "$vpn_peer" ] && procd_append_param command -vpn-peer "$vpn_peer"
+		if [ "$vpn_l2" = 1 ]; then
+			procd_append_param command -vpn-l2
+			[ -n "$vpn_bridge" ] && procd_append_param command -vpn-bridge "$vpn_bridge"
+		fi
+		[ "$vpn_plain" = 1 ] && procd_append_param command -vpn-plain
+	fi
 	procd_set_param respawn 3600 5 5
 	procd_set_param stdout 1
 	procd_set_param stderr 1

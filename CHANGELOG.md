@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+- L3 VPN/TUN mode (`-vpn`, `-vpn-addr`, `-vpn-routes`, `-vpn-peer`, `-vpn-tun`, `-vpn-mtu`, `-vpn-plain`) over the punched UDP socket
+- Optional L2 TAP mode (`-vpn-l2`, `-vpn-bridge`) on Linux/OpenWrt for Ethernet frames, ARP/broadcast/multicast and LAN bridging
+- AES-256-GCM encryption keyed from `-secret`; optional unencrypted `-vpn-plain` mode for lower overhead on weak CPUs
+- Linux (`/dev/net/tun`), macOS (`utun`) and Windows (Wintun) TUN backends
+- OpenWrt UCI/LuCI `mode`, `vpn_addr`, `vpn_routes`, `vpn_peer`, `vpn_l2`, `vpn_bridge`, `vpn_plain` options with VPN enabled by default in the shipped config, plus automatic `qsvpn` firewall zone, forwarding and masquerade rules
+- VPN metrics fields (`vpn_enabled`, packet/byte counters, drops) and docs/translations
+
 ## [1.2.0] - 2027-01-01
 
 ### Added

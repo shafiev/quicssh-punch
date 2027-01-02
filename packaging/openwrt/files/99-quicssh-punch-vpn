@@ -1,0 +1,33 @@
+#!/bin/sh
+# Add a firewall zone and forwarding for the quicssh-punch VPN TUN device so
+# VPN clients can reach lan/ZeroTier/wan through the router.
+[ -x /sbin/fw4 ] || exit 0
+
+# A bridged L2 TAP belongs to the existing bridge/LAN firewall zone.
+if [ "$(uci -q get quicssh-punch.main.vpn_l2)" = "1" ] && [ -n "$(uci -q get quicssh-punch.main.vpn_bridge)" ]; then
+	exit 0
+fi
+
+if ! uci -q get firewall.qsvpn >/dev/null 2>&1; then
+	uci set firewall.qsvpn=zone
+	uci set firewall.qsvpn.name='qsvpn'
+	uci set firewall.qsvpn.input='ACCEPT'
+	uci set firewall.qsvpn.output='ACCEPT'
+	uci set firewall.qsvpn.forward='ACCEPT'
+	uci set firewall.qsvpn.device='qsvpn0'
+fi
+
+if ! uci -q get firewall.qsvpn_lan >/dev/null 2>&1; then
+	uci set firewall.qsvpn_lan=forwarding
+	uci set firewall.qsvpn_lan.src='qsvpn'
+	uci set firewall.qsvpn_lan.dest='lan'
+fi
+
+if ! uci -q get firewall.qsvpn_wan >/dev/null 2>&1 && uci -q show firewall | grep -q "\.name='wan'"; then
+	uci set firewall.qsvpn_wan=forwarding
+	uci set firewall.qsvpn_wan.src='qsvpn'
+	uci set firewall.qsvpn_wan.dest='wan'
+fi
+
+uci commit firewall
+exit 0

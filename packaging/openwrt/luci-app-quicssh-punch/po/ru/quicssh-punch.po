@@ -199,3 +199,86 @@ msgstr "quicssh-punch — Все узлы"
 
 msgid "yes"
 msgstr "да"
+
+msgid "Mode"
+msgstr "Режим"
+
+msgid "VPN tunnel (TUN) + SSH relay"
+msgstr "VPN-туннель (TUN) + SSH-ретрансляция"
+
+msgid "SSH relay only"
+msgstr "Только SSH-ретрансляция"
+
+msgid ""
+ "VPN mode creates a TUN interface, carries IP packets over the punched UDP"
+ "path, and requires a Shared secret unless Disable encryption is checked."
+msgstr ""
+ "Режим VPN создаёт интерфейс TUN, передаёт IP-пакеты через пробитый"
+ "UDP-канал и требует общий секрет, если не отключено шифрование."
+
+msgid "VPN tunnel address (CIDR)"
+msgstr "Адрес VPN-туннеля (CIDR)"
+
+msgid ""
+ "Unique tunnel IPv4 address per device: server 10.250.0.1/24, clients"
+ "10.250.0.2/24, 10.250.0.3/24, ..."
+msgstr ""
+ "Уникальный IPv4-адрес туннеля для каждого устройства: сервер 10.250.0.1/24,"
+ "клиенты 10.250.0.2/24, 10.250.0.3/24, ..."
+
+msgid "VPN tunnel address is required."
+msgstr "Требуется адрес VPN-туннеля."
+
+msgid "Enter an IPv4 CIDR such as 10.250.0.1/24."
+msgstr "Введите IPv4 CIDR, например 10.250.0.1/24."
+
+msgid "VPN routes (CIDR, comma-separated)"
+msgstr "Маршруты VPN (CIDR через запятую)"
+
+msgid "Optional remote networks routed through the VPN tunnel on this device."
+msgstr ""
+ "Необязательные удалённые сети, маршрутизируемые через VPN-туннель на этом"
+ "устройстве."
+
+msgid "Disable VPN encryption"
+msgstr "Отключить шифрование VPN"
+
+msgid ""
+ "Sends IP packets unencrypted for slightly lower overhead. Insecure: use"
+ "only on trusted paths."
+msgstr ""
+ "Передаёт IP-пакеты без шифрования для немного меньших накладных расходов."
+ "Небезопасно: используйте только в доверенных сетях."
+
+msgid "VPN gateway peer (optional)"
+msgstr "VPN-шлюз/пир (необязательно)"
+
+msgid ""
+ "Optional IP:port for VPN frames when the punched public endpoint is"
+ "unreachable (e.g. same-NAT hairpin); leave empty to use the punched peer."
+msgstr ""
+ "Необязательный IP:port для VPN-кадров, если пробитый публичный адрес"
+ "недоступен (например, hairpin за одним NAT); оставьте пустым, чтобы"
+ "использовать пробитого пира."
+
+msgid "L2 TAP mode (Linux/OpenWrt only)"
+msgstr "Режим L2 TAP (только Linux/OpenWrt)"
+
+msgid ""
+ "Carry Ethernet frames over a TAP device instead of L3 IP on a TUN; both"
+ "peers must enable it. Not supported on macOS or Windows."
+msgstr ""
+ "Передавать кадры Ethernet через TAP-устройство вместо L3 IP через TUN;"
+ "должно быть включено на обоих узлах. Не поддерживается в macOS и"
+ "Windows."
+
+msgid "Bridge interface for L2 TAP (optional)"
+msgstr "Интерфейс моста для L2 TAP (необязательно)"
+
+msgid ""
+ "Attach the L2 TAP to an existing Linux/OpenWrt bridge such as br-lan."
+ "Leave empty to use vpn_addr on the TAP, or clear vpn_addr when bridging."
+msgstr ""
+ "Подключить L2 TAP к существующему мосту Linux/OpenWrt, например br-lan."
+ "Оставьте пустым, чтобы использовать vpn_addr на TAP, или очистите"
+ "vpn_addr при объединении в мост."

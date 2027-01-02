@@ -670,18 +670,202 @@ func TestPickRole(t *testing.T) {
 	}
 }
 
+func TestVPNCodecEncryptedRoundTrip(t *testing.T) {
+	codec, err := newVPNCodec("s3cret", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ipPkt := makeIPv4Packet(net.IPv4(10, 250, 0, 2), net.IPv4(10, 250, 0, 1), 8, 64)
+	frame, err := codec.seal(ipPkt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isVPNPacket(frame) || string(frame[:4]) != vpnMagic || frame[4] != vpnFlagEncrypted {
+		t.Fatalf("bad frame header: %x", frame[:5])
+	}
+	if strings.Contains(string(frame), string(ipPkt[20:])) {
+		t.Fatal("payload not encrypted")
+	}
+	got, ok := codec.open(frame)
+	if !ok || string(got) != string(ipPkt) {
+		t.Fatalf("open = ok %v, len %d", ok, len(got))
+	}
+	tampered := append([]byte(nil), frame...)
+	tampered[len(tampered)-1] ^= 0xff
+	if _, ok := codec.open(tampered); ok {
+		t.Fatal("tampered frame accepted")
+	}
+	other, _ := newVPNCodec("different", false)
+	if _, ok := other.open(frame); ok {
+		t.Fatal("frame accepted with wrong key")
+	}
+}
+
+func TestVPNCodecPlain(t *testing.T) {
+	codec, err := newVPNCodec("", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ipPkt := makeIPv4Packet(net.IPv4(10, 250, 0, 2), net.IPv4(10, 250, 0, 1), 8, 64)
+	frame, err := codec.seal(ipPkt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frame) != 5+len(ipPkt) || frame[4] != vpnFlagPlain {
+		t.Fatalf("plain frame len=%d flag=%d", len(frame), frame[4])
+	}
+	got, ok := codec.open(frame)
+	if !ok || string(got) != string(ipPkt) {
+		t.Fatalf("plain open = ok %v len %d", ok, len(got))
+	}
+	enc, _ := newVPNCodec("s3cret", false)
+	if _, ok := enc.open(frame); ok {
+		t.Fatal("plain frame accepted by encrypted codec")
+	}
+	if _, ok := codec.open([]byte("QVPN\x00")); ok {
+		t.Fatal("empty plain payload accepted")
+	}
+}
+
+func TestVPNRequiresSecretUnlessPlain(t *testing.T) {
+	if _, err := newVPNCodec("", false); err == nil {
+		t.Fatal("encrypted mode accepted empty secret")
+	}
+	if _, err := newVPNCodec("", true); err != nil {
+		t.Fatalf("plain mode with empty secret: %v", err)
+	}
+}
+
+func TestVPNInnerIPs(t *testing.T) {
+	pkt := makeIPv4Packet(net.IPv4(10, 250, 0, 2), net.IPv4(10, 250, 0, 1), 8, 64)
+	if got := innerSrcIP(pkt); got != "10.250.0.2" {
+		t.Fatalf("src = %q", got)
+	}
+	if got := innerDstIP(pkt); got != "10.250.0.1" {
+		t.Fatalf("dst = %q", got)
+	}
+	if innerSrcIP([]byte{1, 2, 3}) != "" || innerDstIP([]byte{0x40, 1}) != "" {
+		t.Fatal("short/invalid packet returned an IP")
+	}
+}
+
+func TestVPNL2Ethernet(t *testing.T) {
+	eth := make([]byte, 14+28)
+	copy(eth[:6], []byte{0x02, 0, 0, 0, 0, 3})
+	copy(eth[6:12], []byte{0x02, 0, 0, 0, 0, 2})
+	eth[12], eth[13] = 0x08, 0x00
+	copy(eth[14:], makeIPv4Packet(net.IPv4(192, 168, 1, 10), net.IPv4(192, 168, 88, 20), 17, 64))
+	dstMAC, srcMAC, ok := ethernetMACs(eth)
+	if !ok || dstMAC != "02:00:00:00:00:03" || srcMAC != "02:00:00:00:00:02" {
+		t.Fatalf("macs = %q %q %v", dstMAC, srcMAC, ok)
+	}
+	if !isUnicastMAC(srcMAC) || isUnicastMAC("ff:ff:ff:ff:ff:ff") || isUnicastMAC("01:00:5e:00:00:01") {
+		t.Fatal("unicast MAC classification wrong")
+	}
+	src, dst := ethernetIPs(eth)
+	if src != "192.168.1.10" || dst != "192.168.88.20" {
+		t.Fatalf("ethernet IPs = %q -> %q", src, dst)
+	}
+	vlan := make([]byte, 18+28)
+	copy(vlan[:12], eth[:12])
+	vlan[12], vlan[13] = 0x81, 0x00
+	vlan[16], vlan[17] = 0x08, 0x00
+	copy(vlan[18:], eth[14:])
+	if s, d := ethernetIPs(vlan); s != src || d != dst {
+		t.Fatalf("VLAN ethernet IPs = %q -> %q", s, d)
+	}
+	arp := make([]byte, 42)
+	arp[12], arp[13] = 0x08, 0x06
+	if s, d := ethernetIPs(arp); s != "" || d != "" {
+		t.Fatalf("ARP returned IPs: %q %q", s, d)
+	}
+	if s, d := ethernetIPs([]byte{1, 2, 3}); s != "" || d != "" {
+		t.Fatalf("short frame returned IPs: %q %q", s, d)
+	}
+}
+
+func TestVPNL2Targets(t *testing.T) {
+	oldRole := *role
+	*role = "A"
+	defer func() { *role = oldRole }()
+
+	peer := "192.0.2.2:45502"
+	st := &vpnState{
+		l2:        true,
+		peer:      "192.0.2.9:45509",
+		macByPeer: map[string]string{"02:00:00:00:00:02": peer},
+	}
+	frame := make([]byte, 14)
+	copy(frame[:6], []byte{0x02, 0, 0, 0, 0, 2})
+	copy(frame[6:12], []byte{0x02, 0, 0, 0, 0, 1})
+	if got := st.l2Targets(frame); len(got) != 1 || got[0] != peer {
+		t.Fatalf("known unicast targets = %v", got)
+	}
+	// Broadcast on the gateway floods to learned L2 peers; explicit vpn-peer
+	// takes precedence when configured.
+	copy(frame[:6], []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff})
+	if got := st.l2Targets(frame); len(got) != 1 || got[0] != st.peer {
+		t.Fatalf("explicit peer targets = %v", got)
+	}
+	st.peer = ""
+	if got := st.l2Targets(frame); len(got) != 1 || got[0] != peer {
+		t.Fatalf("broadcast targets = %v", got)
+	}
+	st.macByPeer = map[string]string{}
+	st.peer = "192.0.2.7:45507"
+	copy(frame[:6], []byte{0x02, 0, 0, 0, 0, 9})
+	if got := st.l2Targets(frame); len(got) != 1 || got[0] != st.peer {
+		t.Fatalf("unknown unicast targets = %v", got)
+	}
+}
+
+func TestParseCSVListAndTunnelGateway(t *testing.T) {
+	got := strings.Join(parseCSVList(" 10.144.0.0/16 , , 192.168.88.0/24 "), ",")
+	if got != "10.144.0.0/16,192.168.88.0/24" {
+		t.Fatalf("parseCSVList = %q", got)
+	}
+	if gw := tunnelGateway("10.250.0.2/24"); gw != "10.250.0.1" {
+		t.Fatalf("client gateway = %q", gw)
+	}
+	if gw := tunnelGateway("10.250.0.1/24"); gw != "10.250.0.2" {
+		t.Fatalf("server gateway = %q", gw)
+	}
+	if gw := tunnelGateway("not-a-cidr"); gw != "" {
+		t.Fatalf("bad cidr gateway = %q", gw)
+	}
+}
+
+func makeIPv4Packet(src, dst net.IP, proto byte, ttl byte) []byte {
+	pkt := make([]byte, 28)
+	pkt[0] = 0x45
+	pkt[8] = ttl
+	pkt[9] = proto
+	copy(pkt[12:16], src.To4())
+	copy(pkt[16:20], dst.To4())
+	copy(pkt[20:], []byte("payload"))
+	return pkt
+}
+
 func openwrtInitStart(t *testing.T, metrics string) string {
 	t.Helper()
 	initPath := "packaging/openwrt/files/quicssh-punch.init"
 	out := filepath.Join(t.TempDir(), "out")
 	script := `
-config_get_bool() { eval "$1=1"; }
+config_get_bool() {
+	case "$3" in
+		enabled) eval "$1=1" ;;
+		*) eval "$1=0" ;;
+	esac
+}
 config_get() {
 	case "$3" in
 		port) eval "$1=44433" ;;
 		role) eval "$1=A" ;;
 		metrics) eval "$1=\"$METRICS\"" ;;
-		*) eval "$1=" ;;
+		mode) eval "$1=\"${MODE:-$4}\"" ;;
+		vpn_addr) eval "$1=\"${VPN_ADDR:-}\"" ;;
+		vpn_routes) eval "$1=\"${VPN_ROUTES:-}\"" ;;
+		*) eval "$1=\"$4\"" ;;
 	esac
 }
 logger() { echo "LOG $*" >> "$OUT"; }
@@ -732,5 +916,84 @@ func TestOpenWrtInitEmptyMetrics(t *testing.T) {
 	}
 	if strings.Contains(text, "-metrics") {
 		t.Fatalf("empty metrics option still passed -metrics, got:\n%s", text)
+	}
+}
+
+func TestOpenWrtInitVPN(t *testing.T) {
+	cfg, err := os.ReadFile("packaging/openwrt/files/quicssh-punch.config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cfg), "option mode 'vpn'") {
+		t.Fatal("default config does not enable VPN mode")
+	}
+	if !strings.Contains(string(cfg), "option vpn_addr '10.250.0.1/24'") {
+		t.Fatal("default config missing vpn_addr")
+	}
+	if !strings.Contains(string(cfg), "option vpn_l2 '0'") || !strings.Contains(string(cfg), "option vpn_bridge ''") {
+		t.Fatal("default config missing vpn_l2/vpn_bridge")
+	}
+
+	// Default mode from config is ssh in the init when option is absent.
+	text := openwrtInitStart(t, "127.0.0.1:9090")
+	if strings.Contains(text, "-vpn") {
+		t.Fatalf("init passed -vpn without mode=vpn, got:\n%s", text)
+	}
+
+	initPath := "packaging/openwrt/files/quicssh-punch.init"
+	out := filepath.Join(t.TempDir(), "out")
+	script := `
+config_get_bool() {
+	case "$3" in
+		enabled) eval "$1=1" ;;
+		vpn_plain) eval "$1=1" ;;
+		vpn_l2) eval "$1=1" ;;
+		*) eval "$1=0" ;;
+	esac
+}
+config_get() {
+	case "$3" in
+		port) eval "$1=44433" ;;
+		role) eval "$1=A" ;;
+		secret) eval "$1=testsecret" ;;
+		mode) eval "$1=vpn" ;;
+		vpn_addr) eval "$1=10.250.0.1/24" ;;
+		vpn_routes) eval "$1=10.144.0.0/16,192.168.88.0/24" ;;
+		vpn_peer) eval "$1=10.144.0.1:44433" ;;
+		vpn_bridge) eval "$1=br-lan" ;;
+		*) eval "$1=" ;;
+	esac
+}
+sysctl() { echo "SYSCTL $*" >> "$OUT"; }
+procd_open_instance() { :; }
+procd_set_param() { echo "PARAM $*" >> "$OUT"; }
+procd_append_param() { echo "APPEND $*" >> "$OUT"; }
+procd_close_instance() { :; }
+. "$INIT"
+start_instance main
+`
+	cmd := exec.Command("sh", "-c", script)
+	cmd.Env = append(os.Environ(), "INIT="+initPath, "OUT="+out)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("init harness: %v\n%s", err, b)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = string(got)
+	for _, want := range []string{
+		"SYSCTL -w net.ipv4.conf.all.send_redirects=0",
+		"APPEND command -vpn",
+		"APPEND command -vpn-addr 10.250.0.1/24",
+		"APPEND command -vpn-routes 10.144.0.0/16,192.168.88.0/24",
+		"APPEND command -vpn-peer 10.144.0.1:44433",
+		"APPEND command -vpn-l2",
+		"APPEND command -vpn-bridge br-lan",
+		"APPEND command -vpn-plain",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("procd command missing %q, got:\n%s", want, text)
+		}
 	}
 }
