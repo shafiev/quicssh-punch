@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Automatic release workflow for pushes to `main`: bumps the patch version (`VERSION`, OpenWrt package metadata, `CHANGELOG.md`), tags `vX.Y.Z`, and attaches the cross-platform executables to a GitHub Release
 - L3 VPN/TUN mode (`-vpn`, `-vpn-addr`, `-vpn-routes`, `-vpn-peer`, `-vpn-tun`, `-vpn-mtu`, `-vpn-plain`) over the punched UDP socket
 - Optional L2 TAP mode (`-vpn-l2`, `-vpn-bridge`) on Linux/OpenWrt for Ethernet frames, ARP/broadcast/multicast and LAN bridging
 - AES-256-GCM encryption keyed from `-secret`; optional unencrypted `-vpn-plain` mode for lower overhead on weak CPUs

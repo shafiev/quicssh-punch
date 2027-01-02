@@ -33,8 +33,12 @@
 
 ## CI / release
 
-- `.github/workflows/go.yml`: `vet -> test -> build` (OpenWrt arches + desktop matrix), release and
-  container images only on `v*` tags.
+- `.github/workflows/go.yml`: `vet -> test -> build` (OpenWrt arches + desktop matrix) on pushes/PRs.
+  Every push to `main` runs `auto-release`: `.github/scripts/bump-release.sh` bumps the patch
+  `VERSION`, syncs OpenWrt package metadata and `CHANGELOG.md`, commits
+  `chore(release): X.Y.Z [skip ci]`, tags `vX.Y.Z`, and attaches the built binaries to a GitHub
+  Release. Manual `v*` tags still run the tag-only release/container jobs. Requires Actions
+  `contents: write` permission on the repository (and branch protection must allow the bot push).
 - OpenWrt packaging lives in `packaging/openwrt/`; cross-build with
   `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o quicssh-punch-linux-arm64 .`
 - Docker needs `--network host` on Linux (uses host NAT mapping).
